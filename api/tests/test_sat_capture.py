@@ -127,6 +127,7 @@ def test_satdump_ao_vivo_roda_a_etapa_das_imagens(monkeypatch):
         seen["cmd"] = cmd
 
     monkeypatch.setattr(sdr, "start_lines", fake_start_lines)
+    monkeypatch.setattr(sats.store, "load_config", lambda: {"sat_fill_missing": False})
     asyncio.run(sats._spawn_satdump(sats.PIPELINE_72K, sats.SAT_DIR / "x", sats.BY_ID["meteor-m2-4"],
                                     40.0, 600, "meteor-m2-4"))
     sats._restore_sink_append()
@@ -159,6 +160,11 @@ def test_finalize_processa_cadu_offline_quando_nao_ha_imagem(tmp_path, monkeypat
         return Proc()
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+
+    async def fake_prepare():
+        return {"sat_fill_missing": True}
+
+    monkeypatch.setattr(sats, "_prepare_satdump", fake_prepare)
     sats.live.clear()
     sats.live.update({"dir": d.name, "started_at": time.time() - 600, "first_sync_ts": 1.0, "viterbi_sync_n": 3})
     try:
@@ -166,6 +172,7 @@ def test_finalize_processa_cadu_offline_quando_nao_ha_imagem(tmp_path, monkeypat
     finally:
         sats.live.clear()
     assert calls and calls[0][1:3] == (sats.PIPELINE_72K, "cadu")
+    assert calls[0][-1] == "--fill_missing"
     meta = json.loads((d / "capture.json").read_text())
     assert meta["images"] == 1
     assert meta["verdict"] == "ok"
@@ -296,3 +303,113 @@ def test_captura_da_agenda_deixa_a_agenda_devolver(monkeypatch):
 def test_fim_natural_respeita_troca_de_modo(monkeypatch):
     calls = _fim_natural(monkeypatch, {}, mode="fm")
     assert calls == [("finalize", None)]
+
+
+CFG_TRECHO = """{
+    // comentário do SatDump
+    "viewer": { "instruments": {
+        "avhrr_3": { "rgb_composites": { "MSA": { "equation": "x" } } },
+        "msu_mr": { "rgb_composites": {
+            "AVHRR 221 False Color": { "equation": "ch2, ch2, ch1" },
+            "MSU-MR 124 False Color": { "equation": "ch1, ch2, 1-ch4" },
+            "MSA": { "equation": "y" }
+        } }
+    } }
+}"""
+
+
+def test_projecao_entra_so_nos_compostos_do_msu_mr():
+    from app import satdump_cfg
+
+    out = satdump_cfg.patch_text(CFG_TRECHO, -22.97, -43.18)
+    assert out.count('"project"') == 3
+    assert out.index('"project"') > out.index('"msu_mr"')  # o MSA do AVHRR fica intocado
+    import json
+    clean = "\n".join(ln for ln in out.splitlines() if not ln.strip().startswith("//"))
+    comps = json.loads(clean)["viewer"]["instruments"]["msu_mr"]["rgb_composites"]
+    cfg = comps["MSA"]["project"]["config"]
+    assert cfg["type"] == "equirec" and cfg["width"] == 4000 and cfg["height"] == 3520
+    assert abs(cfg["offset_x"] - (-68.18)) < 1e-6 and abs(cfg["offset_y"] - (-0.97)) < 1e-6
+
+
+def test_projecao_sempre_parte_do_original(tmp_path):
+    from app import satdump_cfg
+
+    path = tmp_path / "satdump_cfg.json"
+    path.write_text(CFG_TRECHO)
+    assert satdump_cfg.apply_projection(True, (-22.97, -43.18), path)
+    assert satdump_cfg.apply_projection(True, (10.0, 20.0), path)  # mudou a estação: não acumula
+    assert path.read_text().count('"project"') == 3
+    assert not satdump_cfg.apply_projection(False, (10.0, 20.0), path)  # desligar volta ao original
+    assert path.read_text() == CFG_TRECHO
+
+
+def test_tle_no_formato_do_satdump(tmp_path):
+    from app import satdump_cfg
+
+    f = tmp_path / "satdump" / "satdump_tles.txt"
+    assert satdump_cfg.write_tles({"m": ["METEOR-M2 4", "1 x", "2 y"], "ruim": ["só nome"]}, f)
+    assert f.read_text() == "METEOR-M2 4\n1 x\n2 y\n"
+    assert not satdump_cfg.write_tles({}, tmp_path / "vazio.txt")
+
+
+def test_ordem_das_imagens_na_galeria():
+    rels = ["d/MSU-MR (Filled)/msu_mr_rgb_MSA.png", "d/MSU-MR/MSU-MR-1.png",
+            "d/MSU-MR/rgb_msu_mr_rgb_MSA_projected.png", "d/MSU-MR/msu_mr_rgb_MSA.png"]
+    assert sorted(rels, key=sats._image_priority) == [
+        "d/MSU-MR/rgb_msu_mr_rgb_MSA_projected.png", "d/MSU-MR/msu_mr_rgb_MSA.png",
+        "d/MSU-MR/MSU-MR-1.png", "d/MSU-MR (Filled)/msu_mr_rgb_MSA.png"]
+
+
+def test_zip_da_captura_sem_cadu(tmp_path, monkeypatch):
+    import zipfile
+
+    sat = tmp_path / "sat"
+    d = sat / "20261206_1420_meteor-m2-4"
+    (d / "MSU-MR").mkdir(parents=True)
+    (d / "MSU-MR" / "MSU-MR-1.png").write_bytes(b"png")
+    (d / "MSU-MR" / "product.cbor").write_bytes(b"x")
+    (d / "meteor_m2-x_lrpt.cadu").write_bytes(b"x" * 10)
+    (d / "capture.json").write_text("{}")
+    monkeypatch.setattr(sats, "SAT_DIR", sat)
+    z = sats.zip_capture(d.name)
+    assert z is not None
+    try:
+        names = sorted(zipfile.ZipFile(z).namelist())
+    finally:
+        z.unlink()
+    assert names == [f"{d.name}/MSU-MR/MSU-MR-1.png", f"{d.name}/capture.json"]
+    assert sats.zip_capture("../x") is None
+
+
+def test_reprocessar_recusa_sem_cadu_e_captura_em_curso(tmp_path, monkeypatch):
+    import asyncio
+
+    sat = tmp_path / "sat"
+    d = sat / "20261206_1606_meteor-m2-4"
+    d.mkdir(parents=True)
+    (d / "meteor_m2-x_lrpt.cadu").write_bytes(b"")
+    monkeypatch.setattr(sats, "SAT_DIR", sat)
+    ok, err, _ = asyncio.run(sats.reprocess_capture(d.name))
+    assert not ok and ".cadu" in err
+    sats.live.clear()
+    sats.live.update({"dir": d.name, "finalized": False})
+    try:
+        ok, err, _ = asyncio.run(sats.reprocess_capture(d.name))
+    finally:
+        sats.live.clear()
+    assert not ok and err == "captura em andamento"
+
+
+def test_miniatura_da_projetada_recorta_a_faixa_sobre_branco():
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGBA", (1000, 800), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.line([(0, 10), (999, 790)], fill=(0, 200, 0, 255), width=1)  # contorno do mapa, fino
+    d.rectangle([600, 400, 900, 500], fill=(120, 120, 120, 255))  # faixa de dados
+    out = sats._flatten(im)
+    assert out.mode == "RGB"
+    w, h = out.size  # faixa + margem de 40 px (a erosão come 3 px de cada lado)
+    assert 370 <= w <= 381 and 170 <= h <= 181
+    assert out.getpixel((5, 5)) == (255, 255, 255)

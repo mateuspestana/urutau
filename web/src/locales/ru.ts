@@ -823,6 +823,18 @@ const d: Dict = {
   'Mostrar onde já travou': 'Показать, где был захват',
   'obstáculo': 'препятствие',
   '{n} pontos registrados': { one: '{n} точка', few: '{n} точки', many: '{n} точек', other: '{n} точки' },
+  'projetada': 'в проекции',
+  'com mapa': 'с картой',
+  'corrigida': 'исправленная',
+  'preenchida': 'заполненная',
+  'Vale para as próximas capturas; use Reprocessar para refazer uma captura antiga.': 'Действует для следующих записей; чтобы переделать старую запись, нажмите «Обработать заново».',
+  'Gerar também versão com as linhas perdidas preenchidas': 'Также создавать версию с заполненными потерянными строками',
+  'Gerar imagem projetada no mapa da região': 'Создавать изображение в проекции на карту региона',
+  'Baixar tudo (ZIP)': 'Скачать всё (ZIP)',
+  'Refaz as imagens a partir dos dados gravados, com as opções atuais': 'Заново создаёт изображения из записанных данных с текущими настройками',
+  'Reprocessando…': 'Обработка…',
+  'Reprocessar': 'Обработать заново',
+  'Reprocessada: {n} imagens': { one: 'Обработано: {n} изображение', few: 'Обработано: {n} изображения', many: 'Обработано: {n} изображений', other: 'Обработано: {n} изображения' },
 }
 
 export default d

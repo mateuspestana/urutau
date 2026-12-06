@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from . import (
     __version__,
@@ -148,6 +149,8 @@ class ConfigIn(BaseModel):
     sat_gain: float | None = None
     sat_pipeline: str | None = None
     sat_horizon_mask: list[dict[str, float]] | None = None
+    sat_fill_missing: bool | None = None
+    sat_project: bool | None = None
     sat_min_clear_s: float | None = Field(default=None, ge=0, le=1800)
     rec_max_gb: float | None = None
     tiles_max_mb: float | None = None
@@ -575,6 +578,23 @@ async def sat_capture_delete(dirname: str) -> dict[str, Any]:
     if not ok:
         raise HTTPException(400, err or "não apagou")
     return {"ok": True}
+
+
+@app.get("/api/sat/captures/{dirname}/zip")
+async def sat_capture_zip(dirname: str) -> Any:
+    path = await asyncio.to_thread(sats.zip_capture, dirname)
+    if not path:
+        raise HTTPException(404, "captura não encontrada")
+    return FileResponse(path, media_type="application/zip", filename=f"urutau_{dirname}.zip",
+                        background=BackgroundTask(path.unlink, missing_ok=True))
+
+
+@app.post("/api/sat/captures/{dirname}/reprocess")
+async def sat_capture_reprocess(dirname: str) -> dict[str, Any]:
+    ok, err, images = await sats.reprocess_capture(dirname)
+    if not ok:
+        raise HTTPException(409 if err == "captura em andamento" else 400, err)
+    return {"ok": True, "images": images}
 
 
 @app.post("/api/sat/captures/prune-empty")

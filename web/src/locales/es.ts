@@ -823,6 +823,18 @@ const d: Dict = {
   'Mostrar onde já travou': 'Mostrar dónde ya enganchó',
   'obstáculo': 'obstáculo',
   '{n} pontos registrados': { one: '{n} punto registrado', other: '{n} puntos registrados' },
+  'projetada': 'proyectada',
+  'com mapa': 'con mapa',
+  'corrigida': 'corregida',
+  'preenchida': 'rellenada',
+  'Vale para as próximas capturas; use Reprocessar para refazer uma captura antiga.': 'Vale para las próximas capturas; usa Reprocesar para rehacer una captura antigua.',
+  'Gerar também versão com as linhas perdidas preenchidas': 'Generar también una versión con las líneas perdidas rellenadas',
+  'Gerar imagem projetada no mapa da região': 'Generar imagen proyectada en el mapa de la región',
+  'Baixar tudo (ZIP)': 'Descargar todo (ZIP)',
+  'Refaz as imagens a partir dos dados gravados, com as opções atuais': 'Rehace las imágenes a partir de los datos grabados, con las opciones actuales',
+  'Reprocessando…': 'Reprocesando…',
+  'Reprocessar': 'Reprocesar',
+  'Reprocessada: {n} imagens': { one: 'Reprocesada: {n} imagen', other: 'Reprocesada: {n} imágenes' },
 }
 
 export default d

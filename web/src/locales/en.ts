@@ -823,6 +823,18 @@ const d: Dict = {
   'Mostrar onde já travou': 'Show where it has locked',
   'obstáculo': 'obstruction',
   '{n} pontos registrados': { one: '{n} recorded point', other: '{n} recorded points' },
+  'projetada': 'projected',
+  'com mapa': 'with map',
+  'corrigida': 'corrected',
+  'preenchida': 'filled',
+  'Vale para as próximas capturas; use Reprocessar para refazer uma captura antiga.': 'Applies to the next captures; use Reprocess to redo an older capture.',
+  'Gerar também versão com as linhas perdidas preenchidas': 'Also make a version with lost lines filled in',
+  'Gerar imagem projetada no mapa da região': 'Make an image projected on the regional map',
+  'Baixar tudo (ZIP)': 'Download all (ZIP)',
+  'Refaz as imagens a partir dos dados gravados, com as opções atuais': 'Redoes the images from the recorded data, with the current options',
+  'Reprocessando…': 'Reprocessing…',
+  'Reprocessar': 'Reprocess',
+  'Reprocessada: {n} imagens': { one: 'Reprocessed: {n} image', other: 'Reprocessed: {n} images' },
 }
 
 export default d

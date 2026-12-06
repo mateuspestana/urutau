@@ -54,12 +54,32 @@ const VERDICT_TONE: Record<string, string> = {
   locked_no_image: 'warn',
 }
 
-/** Nomes SatDump → legíveis (RGB, canais, etc.). */
+/** Nomes SatDump → legíveis (RGB, canais, etc.), com o tipo de produto e "preenchida" no fim. */
 function imageLabel(rel: string): string {
-  const base = (rel.split('/').pop() || rel).replace(/\.(png|jpe?g)$/i, '')
+  const filled = /\(filled\)/i.test(rel)
+  let base = (rel.split('/').pop() || rel).replace(/\.(png|jpe?g)$/i, '')
+  const tags: string[] = []
+  for (const [re, tag] of [
+    [/_projected$/i, markApi('projetada')],
+    [/_map$/i, markApi('com mapa')],
+    [/_corrected$/i, markApi('corrigida')],
+  ] as const) {
+    if (re.test(base)) {
+      tags.unshift(t(tag))
+      base = base.replace(re, '')
+    }
+  }
+  if (filled) tags.push(t('preenchida'))
+  const suffix = tags.length ? ` · ${tags.join(' · ')}` : ''
   const low = base.toLowerCase()
   if (/rgb|composite/.test(low)) {
-    return base.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim() || t('Composto RGB')
+    const name = base
+      .replace(/^(rgb_)?msu_mr_rgb_/i, '')
+      .replace(/^msu_mr_/i, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+    return (name || t('Composto RGB')) + suffix
   }
   let s = base
     .replace(/^msu[-_]?mr[-_]?/i, 'MSU-MR ')
@@ -67,7 +87,7 @@ function imageLabel(rel: string): string {
     .replace(/[_-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return s || base
+  return (s || base) + suffix
 }
 
 function dayKey(c: SatCapture): string {
@@ -136,6 +156,9 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
   const [minClear, setMinClear] = useState(120)
   const [sky, setSky] = useState<SkyQuality | null>(null)
   const [showHits, setShowHits] = useState(true)
+  const [fillMissing, setFillMissing] = useState(true)
+  const [project, setProject] = useState(true)
+  const [reprocessing, setReprocessing] = useState<string | null>(null)
   const [onlyLrpt, setOnlyLrpt] = useState(true)
   const [selId, setSelId] = useState<string | null>(null)
   const [track, setTrack] = useState<SatTrack | null>(null)
@@ -150,6 +173,8 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
     if (c.sat_pipeline) setPipeline(c.sat_pipeline)
     if (c.sat_horizon_mask) setMaskText(maskToText(c.sat_horizon_mask))
     if (c.sat_min_clear_s != null) setMinClear(c.sat_min_clear_s)
+    if (c.sat_fill_missing != null) setFillMissing(c.sat_fill_missing)
+    if (c.sat_project != null) setProject(c.sat_project)
   })
 
   const parsedMask = useMemo(() => maskFromText(maskText), [maskText])
@@ -281,6 +306,32 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
     }
   }
 
+  const saveProducts = async (next: { sat_fill_missing?: boolean; sat_project?: boolean }) => {
+    if (!canControl) return
+    if (next.sat_fill_missing != null) setFillMissing(next.sat_fill_missing)
+    if (next.sat_project != null) setProject(next.sat_project)
+    try {
+      await api.saveConfig(next)
+      flash(t('Vale para as próximas capturas; use Reprocessar para refazer uma captura antiga.'))
+    } catch (e) {
+      flash(String(e))
+    }
+  }
+
+  const reprocess = async (dir: string) => {
+    if (!canControl || reprocessing) return
+    setReprocessing(dir)
+    try {
+      const r = await api.satReprocess(dir)
+      flash(tn('Reprocessada: {n} imagem', 'Reprocessada: {n} imagens', r.images))
+      load()
+    } catch (e) {
+      flash(String(e))
+    } finally {
+      setReprocessing(null)
+    }
+  }
+
   const pruneEmpty = async () => {
     if (!canControl) return
     try {
@@ -375,6 +426,26 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
             'Cada obstáculo é um setor do azimute inicial ao final, no sentido horário, tapado até a elevação indicada: 60-120:40 é um prédio a leste que cobre o céu até 40°. Com obstáculos definidos, a agenda pula passagens com menos céu livre que o mínimo.',
           )}
         </p>
+        <div className="row">
+          <label className="check">
+            <input
+              type="checkbox"
+              disabled={!canControl}
+              checked={fillMissing}
+              onChange={(e) => saveProducts({ sat_fill_missing: e.target.checked })}
+            />
+            {t('Gerar também versão com as linhas perdidas preenchidas')}
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              disabled={!canControl}
+              checked={project}
+              onChange={(e) => saveProducts({ sat_project: e.target.checked })}
+            />
+            {t('Gerar imagem projetada no mapa da região')}
+          </label>
+        </div>
         <div className="row">
           <label className="check">
             <input
@@ -609,6 +680,22 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
                       {c.snr_mean != null ? ` · ${t('médio')} ${fmtNum(c.snr_mean, 1)} dB` : ''}
                       {c.elapsed != null ? ` · ${t('{n} min', { n: Math.max(1, Math.round(c.elapsed / 60)) })}` : ''}
                     </span>
+                    {c.image_count ? (
+                      <a className="ghost" href={api.satZipUrl(c.dir)} download>
+                        {t('Baixar tudo (ZIP)')}
+                      </a>
+                    ) : null}
+                    {canControl ? (
+                      <button
+                        type="button"
+                        className="ghost"
+                        disabled={reprocessing !== null}
+                        title={t('Refaz as imagens a partir dos dados gravados, com as opções atuais')}
+                        onClick={() => reprocess(c.dir)}
+                      >
+                        {reprocessing === c.dir ? t('Reprocessando…') : t('Reprocessar')}
+                      </button>
+                    ) : null}
                     <button type="button" className="ghost" onClick={() => removeCap(c.dir)}>
                       {t('Apagar')}
                     </button>
@@ -616,7 +703,7 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
                   {ver && VERDICT_HINT[ver] ? <p className="hint">{t(VERDICT_HINT[ver])}</p> : null}
                   {c.images.length ? (
                     <div className="sat-grid">
-                      {c.images.slice(0, 24).map((img) => (
+                      {c.images.map((img) => (
                         <button key={img} type="button" className="sat-thumb" onClick={() => openViewer(c, img)}>
                           <img loading="lazy" src={api.satThumbUrl(img, 480)} alt={imageLabel(img)} />
                           <span>{imageLabel(img)}</span>

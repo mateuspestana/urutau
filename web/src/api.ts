@@ -48,6 +48,8 @@ export type StationConfig = {
   sat_pipeline?: 'auto' | '72k' | '80k'
   sat_horizon_mask?: HorizonSector[]
   sat_min_clear_s?: number
+  sat_fill_missing?: boolean
+  sat_project?: boolean
   rec_max_gb?: number
   tiles_max_mb?: number
   adsb_serial?: string
@@ -687,6 +689,9 @@ export const api = {
   satCaptures: () => j<SatCapture[]>('/api/sat/captures'),
   satDeleteCapture: (dir: string) =>
     j<{ ok: boolean }>(`/api/sat/captures/${encodeURIComponent(dir)}`, { method: 'DELETE' }),
+  satReprocess: (dir: string) =>
+    j<{ ok: boolean; images: number }>(`/api/sat/captures/${encodeURIComponent(dir)}/reprocess`, { method: 'POST' }),
+  satZipUrl: (dir: string) => `/api/sat/captures/${encodeURIComponent(dir)}/zip`,
   satPruneEmpty: () => j<{ ok: boolean; removed: number }>('/api/sat/captures/prune-empty', { method: 'POST' }),
   satThumbUrl: (rel: string, w = 480) => `/api/sat/thumb/${rel.split('/').map(encodeURIComponent).join('/')}?w=${w}`,
   satFileUrl: (rel: string) => `/api/sat/file/${rel.split('/').map(encodeURIComponent).join('/')}`,

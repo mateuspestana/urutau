@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.9.0] - 2026-12-06
+
+### Adicionado
+
+- Satélites: **imagem projetada no mapa da região**. Os compostos MSA, AVHRR 221 e MSU-MR 124 saem também reprojetados numa equiretangular centrada na estação (±25° de longitude, ±22° de latitude, ~1,4 km/px), com contorno do mapa. Opção `sat_project`, ligada por padrão.
+- Satélites: **linhas perdidas preenchidas**. O SatDump gera também a pasta "MSU-MR (Filled)", com as quedas curtas de sinal interpoladas; o original continua lá. Opção `sat_fill_missing`, ligada por padrão.
+- Galeria: **Baixar tudo (ZIP)** com as imagens e os metadados da captura, e **Reprocessar**, que refaz as imagens a partir do `.cadu` gravado com as opções atuais (`GET /api/sat/captures/{dir}/zip`, `POST /api/sat/captures/{dir}/reprocess`).
+- Galeria: nomes legíveis (composto · projetada / corrigida / com mapa · preenchida) e ordem com as projetadas primeiro.
+
+### Corrigido
+
+- O SatDump perdia as órbitas (TLE) quando o container da API era recriado e não conseguia baixá-las de novo do CelesTrak; sem elas, as imagens saíam sem mapa e sem georreferência. A API passa a gravar para ele as órbitas que já mantém.
+- Galeria: as miniaturas herdavam a altura fixa dos botões e apareciam como uma faixa de 34 px, sem o nome da imagem.
+- Miniaturas de imagens com transparência (as projetadas) saíam pretas; agora são recortadas na faixa de dados, sobre fundo branco.
+
 ## [0.8.1] - 2026-12-06
 
 ### Corrigido

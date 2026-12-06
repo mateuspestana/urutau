@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import re
 import time
 from datetime import UTC, datetime, timedelta
@@ -16,7 +17,7 @@ from typing import Any
 import httpx
 from skyfield.api import EarthSatellite, load, wgs84
 
-from . import decoders, sdr, store
+from . import decoders, satdump_cfg, sdr, store
 
 SAT_DIR = store.DATA / "sat"
 THUMB_DIR = SAT_DIR / ".thumbs"
@@ -25,6 +26,9 @@ TLE_MAX_AGE_S = 24 * 3600
 TRACK_STEP_S = 10.0
 THUMB_MAX_W = 1280
 THUMB_MIN_W = 32
+IMAGES_MAX = 80
+PRODUCT_DIRS = ("MSU-MR", "MSU-MR (Filled)")
+ZIP_SKIP_SUFFIXES = (".cadu", ".cbor")
 
 # Limiares do veredito (dados reais da estação, antena de estoque, nov/2026)
 SNR_WEAK_DB = 3.0
@@ -424,13 +428,29 @@ def live_status() -> dict[str, Any] | None:
     }
 
 
+async def _prepare_satdump() -> dict[str, Any]:
+    """TLE e projeção do SatDump em dia com a estação (ver satdump_cfg). Devolve a configuração."""
+    cfg = store.load_config()
+    data = await tles()
+    await asyncio.to_thread(satdump_cfg.prepare, cfg, data.get("tle") or {}, store.receiver())
+    return cfg
+
+
+def _fill_args(cfg: dict[str, Any]) -> list[str]:
+    """`--fill_missing`: pasta "MSU-MR (Filled)" com as linhas perdidas interpoladas (o original fica)."""
+    return ["--fill_missing"] if cfg.get("sat_fill_missing", True) else []
+
+
 async def process_cadu_offline(out: Path) -> int:
-    """Gera as imagens a partir dos .cadu da pasta (rede de segurança se a etapa final não rodou)."""
-    for cadu in sorted(out.glob("*.cadu")):
+    """Gera as imagens a partir dos .cadu da pasta (rede de segurança se a etapa final não rodou, e
+    reprocessamento). O maior .cadu primeiro; para no primeiro que der imagem."""
+    cfg = await _prepare_satdump()
+    cadus = sorted(out.glob("*.cadu"), key=lambda c: c.stat().st_size, reverse=True)
+    for cadu in cadus:
         pipeline = cadu.stem
         if pipeline not in (PIPELINE_72K, PIPELINE_80K) or cadu.stat().st_size < MIN_CADU_BYTES:
             continue
-        cmd = ["satdump", pipeline, "cadu", str(cadu), str(out)]
+        cmd = ["satdump", pipeline, "cadu", str(cadu), str(out), *_fill_args(cfg)]
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
@@ -534,7 +554,7 @@ async def _spawn_satdump(pipeline: str, out: Path, meta: dict[str, Any], g: floa
                          sat_id: str) -> None:
     cmd = ["satdump", "live", pipeline, str(out), "--source", "rtlsdr", *sdr.device_args("satdump"),
            "--samplerate", "1.024e6", "--frequency", f"{meta['freq']}e6", "--gain", str(g),
-           "--timeout", str(max(30, dur)), "--finish_processing"]
+           "--timeout", str(max(30, dur)), "--finish_processing", *_fill_args(store.load_config())]
     sink = decoders.log["sat"]
     _install_sink_ingest()
 
@@ -621,6 +641,7 @@ async def start_capture(sat_id: str, duration: float | None, gain: float | None)
         "sat": sat_id, "name": meta["name"], "start": now, "duration": dur,
         "freq": meta["freq"], "gain": g, "pipeline_used": pipeline, "sat_pipeline": choice,
     })
+    await _prepare_satdump()
     _sky_ctx.clear()
     rx = store.receiver()
     lines = ((await tles()).get("tle") or {}).get(sat_id)
@@ -665,10 +686,17 @@ def sky_quality() -> dict[str, Any]:
 
 
 def _image_priority(rel: str) -> tuple[int, str]:
-    """Compostos RGB primeiro; depois ordem alfabética do caminho."""
+    """Projetadas, depois compostos RGB, depois canais; as preenchidas (Filled) depois das originais."""
     name = rel.lower()
-    rgb = 0 if ("rgb" in name or "composite" in name) else 1
-    return (rgb, rel)
+    if "projected" in name:
+        rank = 0
+    elif "rgb" in name or "composite" in name:
+        rank = 1
+    else:
+        rank = 2
+    if "(filled)" in name:
+        rank += 3
+    return (rank, rel)
 
 
 def captures(limit: int = 30) -> list[dict[str, Any]]:
@@ -693,7 +721,7 @@ def captures(limit: int = 30) -> list[dict[str, Any]]:
         )
         size = sum(p.stat().st_size for p in d.rglob("*") if p.is_file() and ".thumbs" not in p.parts)
         # capturas antigas sem veredito continuam válidas (UI mostra "sem dados")
-        out.append(meta | {"dir": d.name, "images": imgs[:40], "image_count": len(imgs), "bytes": size})
+        out.append(meta | {"dir": d.name, "images": imgs[:IMAGES_MAX], "image_count": len(imgs), "bytes": size})
     return out
 
 
@@ -706,6 +734,24 @@ def safe_path(rel: str) -> Path | None:
     if base not in p.parents or not p.is_file():
         return None
     return p
+
+
+def _flatten(im: Any) -> Any:
+    """RGB para JPEG. Com transparência (as projetadas: faixa pequena num mapa de 4000 px), recorta a faixa
+    de dados e põe sobre fundo branco; senão a miniatura vira um retângulo preto."""
+    from PIL import Image, ImageFilter
+    if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+        im = im.convert("RGBA")
+        # a erosão apaga as linhas finas do contorno do mapa, que cobrem a imagem toda
+        box = im.getchannel("A").filter(ImageFilter.MinFilter(7)).getbbox()
+        if box:
+            pad = 40
+            im = im.crop((max(0, box[0] - pad), max(0, box[1] - pad),
+                          min(im.width, box[2] + pad), min(im.height, box[3] + pad)))
+        bg = Image.new("RGB", im.size, (255, 255, 255))
+        bg.paste(im, mask=im.getchannel("A"))
+        return bg
+    return im.convert("RGB")
 
 
 def make_thumb(rel: str, w: int = 480) -> Path | None:
@@ -728,9 +774,7 @@ def make_thumb(rel: str, w: int = 480) -> Path | None:
         from PIL import Image
         THUMB_DIR.mkdir(parents=True, exist_ok=True)
         with Image.open(src) as im:
-            im = im.convert("RGB") if im.mode not in ("RGB", "L") else im
-            if im.mode == "L":
-                im = im.convert("RGB")
+            im = _flatten(im)
             im.thumbnail((width, width), Image.Resampling.LANCZOS)
             im.save(out, "JPEG", quality=82, optimize=True)
     except Exception:
@@ -759,6 +803,51 @@ def delete_capture(dirname: str) -> tuple[bool, str]:
         return False, "caminho inválido"
     shutil.rmtree(p)
     return True, ""
+
+
+async def reprocess_capture(dirname: str) -> tuple[bool, str, int]:
+    """Refaz as imagens a partir do .cadu, com a configuração atual (preenchimento, projeção, TLE)."""
+    import shutil
+    out = safe_capture_dir(dirname)
+    if not out:
+        return False, "caminho inválido", 0
+    if live.get("dir") == dirname and not live.get("finalized"):
+        return False, "captura em andamento", 0
+    if not any(c.stat().st_size >= MIN_CADU_BYTES for c in out.glob("*.cadu")):
+        return False, "captura sem dados do satélite (.cadu vazio)", 0
+    for sub in PRODUCT_DIRS:
+        if (out / sub).is_dir():
+            shutil.rmtree(out / sub)
+    images = await process_cadu_offline(out)
+    meta: dict[str, Any] = {}
+    try:
+        meta = json.loads((out / "capture.json").read_text())
+    except (OSError, ValueError):
+        pass
+    extra: dict[str, Any] = {"images": images, "reprocessed_at": time.time()}
+    if images and meta.get("verdict") in (None, "locked_no_image", "weak", "no_signal"):
+        extra["verdict"] = "ok"
+    _write_capture_meta(out, extra)
+    return True, "", images
+
+
+def zip_capture(dirname: str) -> Path | None:
+    """ZIP temporário com as imagens e os metadados da captura (sem .cadu/.cbor, que só servem ao SatDump).
+    PNG já é comprimido: vai sem recomprimir."""
+    import tempfile
+    import zipfile
+    src = safe_capture_dir(dirname)
+    if not src:
+        return None
+    fd, name = tempfile.mkstemp(prefix=f"urutau_{dirname}_", suffix=".zip")
+    os.close(fd)
+    with zipfile.ZipFile(name, "w") as zf:
+        for f in sorted(src.rglob("*")):
+            if not f.is_file() or f.suffix.lower() in ZIP_SKIP_SUFFIXES or ".thumbs" in f.parts:
+                continue
+            method = zipfile.ZIP_STORED if f.suffix.lower() in (".png", ".jpg", ".jpeg") else zipfile.ZIP_DEFLATED
+            zf.write(f, f"{dirname}/{f.relative_to(src)}", compress_type=method)
+    return Path(name)
 
 
 def delete_empty_captures() -> int:

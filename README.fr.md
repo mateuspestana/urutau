@@ -112,6 +112,8 @@ Le pipeline LRPT par défaut est **auto** : il commence à 72k et, si après env
 
 Immeubles, collines et murs masquent une partie du ciel. Dans **Obstacles à l’horizon**, on décrit chacun comme un secteur d’azimut masqué jusqu’à une certaine élévation (par exemple `60-120:40` pour un immeuble à l’est qui cache le ciel jusqu’à 40°). Le tableau des passages indique alors combien de temps chacun reste en ciel dégagé, et l’agenda ignore ceux qui se trouvent presque entièrement derrière les obstacles (le minimum est réglable, 2 minutes par défaut). Chaque capture enregistre aussi la position du satellite à chaque ligne d’état du décodeur, avec ou sans synchronisation, et le diagramme du ciel affiche ces points cumulés : après quelques passages, la forme réelle de ce que voit l’antenne apparaît.
 
+Chaque capture produit aussi une version avec les lignes perdues complétées par interpolation (« MSU-MR (Filled) ») et des images des composites MSA, 221 et 124 projetées sur la carte de la région de la station, à environ 1,4 km par pixel. Les deux options se trouvent dans l’onglet Satellites. Dans la galerie, **Tout télécharger (ZIP)** récupère le passage entier et **Retraiter** refait les images à partir des données enregistrées avec les options actuelles.
+
 Le panneau affiche un graphique polaire (SkyPlot) avec l’arc du passage et la position en direct du satellite, ainsi qu’une galerie des captures groupées par jour, avec miniatures et visionneuse (zoom, téléchargement et suppression).
 
 Pour obtenir des images, utilisez une antenne extérieure avec ciel dégagé. Un dipôle en V typique pour 137 MHz a des bras d’environ 53,4 cm, ouverts à 120°, montés à l’horizontale avec l’axe nord–sud (une QFH convient aussi). À l’intérieur, on obtient rarement une image.

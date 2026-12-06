@@ -114,6 +114,8 @@ O pipeline LRPT padrão é **auto**: começa em 72k e, se após cerca de dois mi
 
 Prédios, morros e paredes tapam parte do céu. Em **Obstáculos no horizonte** você descreve cada um como um setor de azimute tapado até certa elevação (por exemplo, `60-120:40` para um prédio a leste que cobre o céu até 40°). A tabela de passagens passa a mostrar quanto tempo cada uma fica em céu livre, e a agenda pula as que ficam quase todas atrás dos obstáculos (o mínimo é ajustável, 2 minutos por padrão). Cada captura também registra a posição do satélite em cada linha de status do decodificador, com ou sem sincronismo, e o gráfico do céu mostra esses pontos acumulados: com algumas passagens, aparece o desenho real do que a antena enxerga.
 
+Cada captura também gera uma versão com as linhas perdidas preenchidas por interpolação ("MSU-MR (Filled)") e imagens dos compostos MSA, 221 e 124 projetadas no mapa da região da estação, a cerca de 1,4 km por pixel. As duas opções ficam na aba Satélites. Na galeria, **Baixar tudo (ZIP)** baixa a passagem inteira e **Reprocessar** refaz as imagens a partir dos dados gravados, com as opções atuais.
+
 O painel mostra um gráfico polar (SkyPlot) com o arco da passagem e a posição ao vivo do satélite, e uma galeria das capturas agrupadas por dia, com miniaturas e visualizador (zoom, baixar e apagar).
 
 Para obter imagens, use antena externa com céu aberto. Um dipolo em V típico para 137 MHz tem braços de cerca de 53,4 cm, abertos a 120°, montados na horizontal com o eixo norte–sul (também serve uma QFH). Dentro de casa quase não sai imagem.

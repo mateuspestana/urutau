@@ -1990,6 +1990,8 @@ label.check {
   cursor: pointer;
   font: inherit;
   width: 100%;
+  /* é um <button>: sem isto herda a altura fixa dos botões e a miniatura vira uma faixa de 34 px */
+  height: auto;
 }
 .sat-grid img,
 .sat-thumb img {
@@ -2229,6 +2231,12 @@ a.ghost {
 }
 a.ghost:hover {
   border-color: var(--line);
+}
+.sat-cap a.ghost {
+  border-color: var(--line);
+}
+.sat-cap a.ghost:hover {
+  border-color: var(--accent);
 }
 .rds-ps {
   font-size: clamp(28px, 3vw, 40px);

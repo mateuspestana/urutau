@@ -112,6 +112,8 @@ The default LRPT pipeline is **auto**: it starts at 72k and, if after about two 
 
 Buildings, hills and walls block part of the sky. Under **Horizon obstructions** you describe each one as an azimuth sector blocked up to some elevation (for example, `60-120:40` for a building to the east that covers the sky up to 40°). The pass table then shows how long each pass stays in clear sky, and the schedule skips passes that are almost entirely behind obstructions (the minimum is adjustable, 2 minutes by default). Each capture also records the satellite position at every decoder status line, with or without sync, and the sky plot shows these points accumulated: after a few passes, the real shape of what the antenna can see emerges.
 
+Each capture also produces a version with lost lines filled in by interpolation ("MSU-MR (Filled)") and images of the MSA, 221 and 124 composites projected on a map of the station's region, at about 1.4 km per pixel. Both options are in the Satellites tab. In the gallery, **Download all (ZIP)** downloads the whole pass and **Reprocess** redoes the images from the recorded data with the current options.
+
 The panel shows a polar SkyPlot with the pass arc and the satellite’s live position, and a gallery of captures grouped by day, with thumbnails and a viewer (zoom, download and delete).
 
 To get images, use an outdoor antenna with open sky. A typical V-dipole for 137 MHz has arms of about 53.4 cm, opened to 120°, mounted horizontally with a north–south axis (a QFH also works). Indoors you will rarely get an image.
