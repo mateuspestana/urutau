@@ -2,6 +2,13 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.8.1] - 2026-12-06
+
+### Corrigido
+
+- Captura de satélite iniciada pelo botão **Capturar**: ao fim da passagem o dongle ficava livre e o ADS-B continuava desligado até alguém trocar de modo. Agora ele volta ao último modo escolhido (as capturas da agenda já voltavam).
+- `GET /api/sat/now` falhava com erro 500 (`numpy.bool` não serializa), e o gráfico do céu não mostrava a posição ao vivo do satélite.
+
 ## [0.8.0] - 2026-12-06
 
 ### Adicionado

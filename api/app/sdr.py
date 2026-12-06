@@ -15,7 +15,7 @@ import os
 import re
 import signal
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -230,15 +230,21 @@ async def _pump_log(proc: asyncio.subprocess.Process, sink: Any) -> None:
             sink.append(text[:300])
 
 
-async def _watch_exit(proc: asyncio.subprocess.Process, label: str, sink: Any, ok_exit: bool = False) -> None:
+async def _watch_exit(proc: asyncio.subprocess.Process, label: str, sink: Any, ok_exit: bool = False,
+                      after_ok: Callable[[], Awaitable[None]] | None = None) -> None:
     """Se o processo principal morre sozinho (não por troca de modo), o modo vira idle com o erro.
-    `ok_exit`: sair com código 0 é o fim normal (captura de satélite com --timeout)."""
+    `ok_exit`: sair com código 0 é o fim normal (captura de satélite com --timeout); `after_ok` roda em seguida."""
     await proc.wait()
     if state.proc is proc and ok_exit and proc.returncode == 0:
         await stop_proc()
         state.mode = "idle"
         state.params = {}
         sink.append(f"api: {label} terminou normalmente")
+        if after_ok is not None:
+            try:
+                await after_ok()
+            except Exception as e:  # o fim da captura nunca derruba o vigia
+                sink.append(f"api: depois de {label}: {e}")
         return
     if state.proc is proc:
         tail = " | ".join(list(sink)[-4:])
@@ -329,7 +335,8 @@ async def start_fm(freq_mhz: float, gain: float, am: bool = False) -> None:
 # ---------- decodificadores de linha (um JSON/linha por mensagem) ----------
 
 async def start_lines(mode: str, cmd: list[str] | str, on_line: Callable[[str], Any], params: dict[str, Any],
-                      sink: Any, label: str, ok_exit: bool = False) -> None:
+                      sink: Any, label: str, ok_exit: bool = False,
+                      after_ok: Callable[[], Awaitable[None]] | None = None) -> None:
     """Roda `cmd` (lista = exec; str = shell, para pipelines) e entrega cada linha do stdout a `on_line`
     numa thread (o SQLite não pode travar o loop). stdbuf: sem TTY o stdout iria em blocos de 4 KB."""
     await _release_for(mode)
@@ -354,7 +361,7 @@ async def start_lines(mode: str, cmd: list[str] | str, on_line: Callable[[str], 
 
     asyncio.create_task(pump())
     asyncio.create_task(_pump_log(proc, sink))
-    asyncio.create_task(_watch_exit(proc, label, sink, ok_exit))
+    asyncio.create_task(_watch_exit(proc, label, sink, ok_exit, after_ok))
 
 
 async def start_datalink(source: str, freqs: list[float], gain: float) -> str:

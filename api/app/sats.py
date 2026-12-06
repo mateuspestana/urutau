@@ -279,7 +279,7 @@ def _altaz_now(sat_id: str, lines: list[str], lat: float, lon: float) -> dict[st
         "name": meta["name"],
         "az": round(az.degrees, 1),
         "el": round(alt.degrees, 1),
-        "above": alt.degrees > 0,
+        "above": bool(alt.degrees > 0),  # numpy.bool não serializa no FastAPI
     }
 
 
@@ -548,7 +548,17 @@ async def _spawn_satdump(pipeline: str, out: Path, meta: dict[str, Any], g: floa
         "sat", cmd, on_line,
         {"sat": meta["name"], "sat_id": sat_id, "freq_mhz": meta["freq"], "gain": g,
          "until": time.time() + dur, "dir": out.name, "pipeline": pipeline},
-        sink, "satdump", ok_exit=True)
+        sink, "satdump", ok_exit=True, after_ok=_after_natural_end)
+
+
+async def _after_natural_end() -> None:
+    """O SatDump saiu sozinho no fim da passagem: fecha a captura e, se ela foi manual, devolve o dongle
+    ao último modo escolhido (a agenda devolve o das capturas dela)."""
+    from . import modes, schedule  # import tardio: os dois importam sats
+    if not schedule.job and sdr.state.mode == "idle":
+        st = modes.remembered()
+        await modes.apply(st["mode"], st.get("freq"), st.get("gain"), st.get("freqs"), origin="satélite: fim")
+    await finalize_capture()  # depois: o processamento offline do .cadu não segura o dongle
 
 
 async def _monitor_capture() -> None:

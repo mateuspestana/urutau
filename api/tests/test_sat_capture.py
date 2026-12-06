@@ -246,3 +246,53 @@ def test_sky_quality_agrega_por_setor(tmp_path, monkeypatch):
     assert len(q["points"]) == 3
     leste = next(s for s in q["sectors"] if s["az_from"] == 90 and s["el_from"] == 20)
     assert leste["n"] == 2 and leste["synced"] == 1 and leste["ratio"] == 0.5
+
+
+def test_altaz_now_serializa_em_json():
+    """`above` vinha como numpy.bool e derrubava GET /api/sat/now com 500."""
+    import json
+
+    tle = ["METEOR-M2 4", "1 59051U 24039A   26339.53556227  .00000026  00000+0  31242-4 0  9999",
+           "2 59051  98.7274 296.8816 0007807  40.6379 319.5380 14.22445413143625"]
+    out = sats._altaz_now("meteor-m2-4", tle, -22.96619, -43.184009)
+    assert type(out["above"]) is bool
+    json.dumps(out)
+
+
+def _fim_natural(monkeypatch, job: dict, mode: str = "idle"):
+    import asyncio
+
+    from app import modes, schedule, sdr
+
+    calls: list = []
+
+    async def fake_apply(m, *a, **k):
+        calls.append((m, k.get("origin")))
+        return True, ""
+
+    async def fake_finalize(**k):
+        calls.append(("finalize", None))
+
+    monkeypatch.setattr(modes, "apply", fake_apply)
+    monkeypatch.setattr(modes, "remembered", lambda: {"mode": "adsb"})
+    monkeypatch.setattr(sats, "finalize_capture", fake_finalize)
+    monkeypatch.setattr(schedule, "job", job)
+    monkeypatch.setattr(sdr.state, "mode", mode)
+    asyncio.run(sats._after_natural_end())
+    return calls
+
+
+def test_captura_manual_devolve_o_dongle_ao_ultimo_modo(monkeypatch):
+    """Captura pelo botão Capturar: no fim o ADS-B ficava desligado (modo idle)."""
+    calls = _fim_natural(monkeypatch, {})
+    assert calls == [("adsb", "satélite: fim"), ("finalize", None)]
+
+
+def test_captura_da_agenda_deixa_a_agenda_devolver(monkeypatch):
+    calls = _fim_natural(monkeypatch, {"mode": "sat", "prev": "adsb"})
+    assert calls == [("finalize", None)]
+
+
+def test_fim_natural_respeita_troca_de_modo(monkeypatch):
+    calls = _fim_natural(monkeypatch, {}, mode="fm")
+    assert calls == [("finalize", None)]
