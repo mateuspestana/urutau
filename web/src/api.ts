@@ -46,6 +46,8 @@ export type StationConfig = {
   sat_min_el?: number
   sat_gain?: number
   sat_pipeline?: 'auto' | '72k' | '80k'
+  sat_horizon_mask?: HorizonSector[]
+  sat_min_clear_s?: number
   rec_max_gb?: number
   tiles_max_mb?: number
   adsb_serial?: string
@@ -334,6 +336,22 @@ export type SatPass = {
   max_el: number
   aos_az: number
   los_az: number
+  /** segundos em céu livre (≥ 10° e fora dos obstáculos); só LRPT */
+  clear_s?: number
+  clear_max_el?: number
+  /** com obstáculos definidos: pouco céu livre, a agenda pula */
+  blocked?: boolean
+}
+
+/** Setor tapado: de az_from a az_to no sentido horário, até a elevação el. */
+export type HorizonSector = { az_from: number; az_to: number; el: number }
+
+export type SkyHit = { az: number; el: number; sync: boolean }
+
+export type SkyQuality = {
+  points: SkyHit[]
+  sectors: { az_from: number; az_to: number; el_from: number; el_to: number; n: number; synced: number; ratio: number }[]
+  step_s: number
 }
 
 export type SatTrackPoint = { t: number; az: number; el: number }
@@ -665,6 +683,7 @@ export const api = {
     ),
   satTrack: (id: string) => j<SatTrack>(`/api/sat/passes/${encodeURIComponent(id)}/track`),
   satNow: () => j<{ sats: SatNow[]; ts: number }>('/api/sat/now'),
+  satSkyQuality: () => j<SkyQuality>('/api/sat/sky-quality'),
   satCaptures: () => j<SatCapture[]>('/api/sat/captures'),
   satDeleteCapture: (dir: string) =>
     j<{ ok: boolean }>(`/api/sat/captures/${encodeURIComponent(dir)}`, { method: 'DELETE' }),

@@ -1,5 +1,5 @@
 // Autor: Matheus C. Pestana
-import type { SatTrackPoint } from './api'
+import type { HorizonSector, SatTrackPoint, SkyHit } from './api'
 import { markApi, t } from './i18n'
 
 type Live = { az: number; el: number } | null
@@ -9,6 +9,10 @@ type Props = {
   live?: Live
   label?: string
   maxEl?: number
+  /** setores tapados (sombra do horizonte até a elevação do obstáculo) */
+  mask?: HorizonSector[]
+  /** pontos de capturas anteriores: travou (sync) ou não */
+  hits?: SkyHit[]
 }
 
 /** Azimute 0° = N no topo; L a leste; elevação 90° = centro. */
@@ -18,6 +22,25 @@ function polar(az: number, el: number, cx: number, cy: number, R: number): [numb
   return [cx + r * Math.sin(rad), cy - r * Math.cos(rad)]
 }
 
+/** Sombra de um setor: do horizonte até `el`, de az_from a az_to no sentido horário. */
+function wedge(m: HorizonSector, cx: number, cy: number, R: number): string | null {
+  const span = (((m.az_to - m.az_from) % 360) + 360) % 360
+  if (span <= 0 || m.el <= 0) return null
+  const inner = Math.max(0, (90 - Math.min(90, m.el)) / 90) * R
+  const large = span > 180 ? 1 : 0
+  const [ox1, oy1] = polar(m.az_from, 0, cx, cy, R)
+  const [ox2, oy2] = polar(m.az_to, 0, cx, cy, R)
+  const [ix2, iy2] = polar(m.az_to, 0, cx, cy, inner)
+  const [ix1, iy1] = polar(m.az_from, 0, cx, cy, inner)
+  const f = (n: number) => n.toFixed(1)
+  return (
+    `M${f(ox1)} ${f(oy1)} A${f(R)} ${f(R)} 0 ${large} 1 ${f(ox2)} ${f(oy2)} ` +
+    `L${f(ix2)} ${f(iy2)} ` +
+    (inner > 0 ? `A${f(inner)} ${f(inner)} 0 ${large} 0 ${f(ix1)} ${f(iy1)} ` : '') +
+    'Z'
+  )
+}
+
 const CARDINALS: { az: number; key: string }[] = [
   { az: 0, key: markApi('N') },
   { az: 90, key: markApi('L') },
@@ -25,7 +48,7 @@ const CARDINALS: { az: number; key: string }[] = [
   { az: 270, key: markApi('O') },
 ]
 
-export function SkyPlot({ points, live, label, maxEl }: Props) {
+export function SkyPlot({ points, live, label, maxEl, mask, hits }: Props) {
   const size = 280
   const pad = 28
   const cx = size / 2
@@ -59,6 +82,10 @@ export function SkyPlot({ points, live, label, maxEl }: Props) {
             </g>
           )
         })}
+        {(mask || []).map((m, i) => {
+          const d = wedge(m, cx, cy, R)
+          return d ? <path key={`m${i}`} d={d} className="sky-plot-mask" /> : null
+        })}
         <line x1={cx} y1={cy - R} x2={cx} y2={cy + R} className="sky-plot-cross" />
         <line x1={cx - R} y1={cy} x2={cx + R} y2={cy} className="sky-plot-cross" />
         {CARDINALS.map((c) => {
@@ -68,6 +95,10 @@ export function SkyPlot({ points, live, label, maxEl }: Props) {
               {t(c.key)}
             </text>
           )
+        })}
+        {(hits || []).map((h, i) => {
+          const [x, y] = polar(h.az, Math.max(0, h.el), cx, cy, R)
+          return <circle key={`h${i}`} cx={x} cy={y} r={2.2} className={h.sync ? 'sky-plot-hit-on' : 'sky-plot-hit-off'} />
         })}
         {path ? <path d={path} className="sky-plot-arc" fill="none" /> : null}
         {points.length >= 2 ? (

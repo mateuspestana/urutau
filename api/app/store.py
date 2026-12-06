@@ -67,6 +67,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "sat_min_el": 20.0,
     "sat_gain": 40.0,
     "sat_pipeline": "auto",  # auto | 72k | 80k
+    # máscara de horizonte: [{az_from, az_to, el}], céu tapado até `el` de az_from a az_to (horário);
+    # com máscara, a agenda pula passagem com menos de sat_min_clear_s de céu livre (ver sats.py)
+    "sat_horizon_mask": [],
+    "sat_min_clear_s": 120.0,
     "rec_max_gb": 2.0,  # gravações em /data/rec; apaga as mais antigas ao estourar
     "tiles_max_mb": 512.0,  # cache de blocos de mapa em /data/tiles; descarte do mais antigo
     # dois dongles: vazios = comportamento de um só; o .env (URUTAU_*_SERIAL) é o padrão

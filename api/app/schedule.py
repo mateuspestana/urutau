@@ -244,6 +244,8 @@ def plan(now: float, cfg: dict[str, Any], entries: list[dict[str, Any]],
         for p in passes or []:
             if p.get("kind") != "lrpt" or float(p.get("max_el") or 0) < min_el:
                 continue
+            if p.get("blocked"):  # quase toda atrás dos obstáculos da máscara de horizonte
+                continue
             aos, los = float(p["aos"]), float(p["los"])
             start, end = aos - 20, los + 20
             if end <= now or start >= t1:

@@ -2,6 +2,14 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.8.0] - 2026-12-06
+
+### Adicionado
+
+- Satélites: **obstáculos no horizonte**. Cada obstáculo é um setor de azimute tapado até certa elevação (`60-120:40` = prédio a leste cobrindo o céu até 40°). As passagens ganham a coluna **Céu livre**, que conta o tempo acima de 10° e fora dos obstáculos. Com obstáculos definidos, a agenda pula as passagens com menos céu livre que o mínimo (`sat_min_clear_s`, 2 min por padrão), e a Visão geral deixa de anunciá-las como próximo Meteor.
+- Satélites: cada captura grava em `capture.json` (`sky_track`) o azimute e a elevação do satélite em cada linha de status do decodificador, com ou sem sincronismo. O gráfico do céu mostra esses pontos acumulados (verde: travou; vermelho: sem travar) e a sombra dos obstáculos.
+- Endpoint `GET /api/sat/sky-quality` com os pontos e a taxa de sincronismo por setor de 30° e faixa de elevação.
+
 ## [0.7.1] - 2026-12-06
 
 ### Corrigido

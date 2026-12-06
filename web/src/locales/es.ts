@@ -811,6 +811,18 @@ const d: Dict = {
   'Gaussiana σ°': 'Gaussiana σ°',
   'Preencher buracos até °': 'Rellenar huecos hasta °',
   'Padrão': 'Predeterminado',
+  'Obstáculos no horizonte': 'Obstáculos en el horizonte',
+  'ex.: 60-120:40, 300-330:20': 'ej.: 60-120:40, 300-330:20',
+  'Céu livre mínimo (s)': 'Cielo libre mínimo (s)',
+  'Salvar obstáculos': 'Guardar obstáculos',
+  'Obstáculos salvos': 'Obstáculos guardados',
+  'Obstáculo inválido: {s}': 'Obstáculo no válido: {s}',
+  'Cada obstáculo é um setor do azimute inicial ao final, no sentido horário, tapado até a elevação indicada: 60-120:40 é um prédio a leste que cobre o céu até 40°. Com obstáculos definidos, a agenda pula passagens com menos céu livre que o mínimo.': 'Cada obstáculo es un sector del azimut inicial al final, en sentido horario, tapado hasta la elevación indicada: 60-120:40 es un edificio al este que cubre el cielo hasta 40°. Con obstáculos definidos, la agenda omite los pases con menos cielo libre que el mínimo.',
+  'Céu livre': 'Cielo libre',
+  'atrás de obstáculo': 'tras un obstáculo',
+  'Mostrar onde já travou': 'Mostrar dónde ya enganchó',
+  'obstáculo': 'obstáculo',
+  '{n} pontos registrados': { one: '{n} punto registrado', other: '{n} puntos registrados' },
 }
 
 export default d

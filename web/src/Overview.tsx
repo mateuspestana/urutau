@@ -37,7 +37,7 @@ export function Overview({ status, range, adsb, audio, goto, visible }: Props) {
       api.datalinkStats().then(setDl).catch(() => {})
       api
         .satPasses()
-        .then((r) => setNextPass(r.passes.find((p) => p.kind === 'lrpt' && p.max_el >= r.agenda.sat_min_el) || null))
+        .then((r) => setNextPass(r.passes.find((p) => p.kind === 'lrpt' && p.max_el >= r.agenda.sat_min_el && !p.blocked) || null))
         .catch(() => {})
     }
     load()

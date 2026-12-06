@@ -110,6 +110,8 @@ Los satélites meteorológicos rusos Meteor-M transmiten imágenes de la Tierra 
 
 El pipeline LRPT predeterminado es **auto**: empieza en 72k y, si tras unos dos minutos hay SNR alto sin sincronismo, cambia a 80k el resto del pase. Las capturas vacías se pueden borrar desde el panel. La [agenda](#agenda) captura automáticamente cada pase por encima de una elevación mínima y devuelve el receptor al modo anterior al terminar.
 
+Edificios, cerros y paredes tapan parte del cielo. En **Obstáculos en el horizonte** describes cada uno como un sector de azimut tapado hasta cierta elevación (por ejemplo, `60-120:40` para un edificio al este que cubre el cielo hasta 40°). La tabla de pases muestra cuánto tiempo pasa cada uno en cielo libre, y la agenda omite los que quedan casi enteros detrás de los obstáculos (el mínimo es ajustable, 2 minutos por defecto). Cada captura también registra la posición del satélite en cada línea de estado del decodificador, con o sin sincronismo, y el gráfico del cielo muestra esos puntos acumulados: tras algunos pases aparece la forma real de lo que la antena ve.
+
 El panel muestra un gráfico polar (SkyPlot) con el arco del pase y la posición en vivo del satélite, y una galería de capturas agrupadas por día, con miniaturas y visor (zoom, descargar y borrar).
 
 Para obtener imágenes, use una antena exterior con cielo despejado. Un dipolo en V típico para 137 MHz tiene brazos de unos 53,4 cm, abiertos a 120°, montados en horizontal con el eje norte–sur (también sirve una QFH). Dentro de casa casi nunca sale imagen.

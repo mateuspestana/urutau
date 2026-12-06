@@ -2088,6 +2088,48 @@ label.check {
   stroke: var(--bg);
   stroke-width: 2;
 }
+.sky-plot-mask {
+  fill: color-mix(in oklab, var(--muted) 30%, transparent);
+  stroke: color-mix(in oklab, var(--muted) 60%, transparent);
+  stroke-width: 1;
+}
+.sky-plot-hit-on {
+  fill: var(--ok);
+  opacity: 0.85;
+}
+.sky-plot-hit-off {
+  fill: var(--danger);
+  opacity: 0.45;
+}
+.sky-plot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.sky-plot-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+.sky-plot-legend .on {
+  background: var(--ok);
+}
+.sky-plot-legend .off {
+  background: var(--danger);
+  opacity: 0.6;
+}
+.sky-plot-legend .mask {
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
+}
+.sat-mask-input {
+  min-width: 16em;
+}
 .sky-plot-caption {
   margin: 6px 0 0;
   font-size: 12px;

@@ -38,6 +38,11 @@ PIPELINE_80K = "meteor_m2-x_lrpt_80k"
 # saem da etapa seguinte, que precisa de --finish_processing ou de uma rodada offline sobre o .cadu.
 OFFLINE_TIMEOUT_S = 600.0
 MIN_CADU_BYTES = 1024 * 50
+# Máscara de horizonte: abaixo de 10° quase nunca sai imagem, então "céu livre" começa aí
+CLEAR_MIN_EL_DEG = 10.0
+SKY_SECTOR_DEG = 30
+SKY_EL_BANDS = (0.0, 20.0, 40.0, 60.0, 90.0)
+SKY_POINTS_MAX = 4000
 
 # NOAA 15/18/19 (APT) foram desativados em 2025; ficam de fora.
 SATS: list[dict[str, Any]] = [
@@ -52,11 +57,65 @@ BY_ID = {s["id"]: s for s in SATS}
 
 # Estado da captura em curso (SNR/sync por passagem; o log da UI não serve como fonte)
 live: dict[str, Any] = {}
+# satélite e receptor da captura em curso, para marcar az/el de cada linha de sincronismo
+_sky_ctx: dict[str, Any] = {}
 _finalize_lock = asyncio.Lock()
 _monitor_task: asyncio.Task | None = None
 
 _ts = load.timescale()
 _passes: dict[str, Any] = {"at": 0.0, "items": []}
+
+
+# ---------- máscara de horizonte ----------
+
+def parse_mask(raw: Any) -> list[dict[str, float]]:
+    """Setores bloqueados `{az_from, az_to, el}`: de az_from a az_to no sentido horário, céu tapado até `el`."""
+    out: list[dict[str, float]] = []
+    for item in raw or []:
+        try:
+            a = float(item["az_from"]) % 360
+            b = float(item["az_to"]) % 360
+            el = max(0.0, min(90.0, float(item["el"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if el > 0:
+            out.append({"az_from": round(a, 1), "az_to": round(b, 1), "el": round(el, 1)})
+    return out
+
+
+def _in_sector(az: float, a: float, b: float) -> bool:
+    az %= 360
+    return a <= az <= b if a <= b else (az >= a or az <= b)
+
+
+def sky_blocked(az: float, el: float, mask: list[dict[str, float]]) -> bool:
+    return any(_in_sector(az, m["az_from"], m["az_to"]) and el < m["el"] for m in mask)
+
+
+def sky_clear(az: float, el: float, mask: list[dict[str, float]]) -> bool:
+    return el >= CLEAR_MIN_EL_DEG and not sky_blocked(az, el, mask)
+
+
+def _clear_stats(sat: Any, here: Any, aos: float, los: float,
+                 mask: list[dict[str, float]]) -> tuple[float, float]:
+    """Segundos da passagem em céu livre e a maior elevação vista nesse trecho."""
+    clear_s, clear_max = 0.0, 0.0
+    t = aos
+    while t <= los:
+        alt, az, _ = (sat - here).at(_ts.from_datetime(datetime.fromtimestamp(t, UTC))).altaz()
+        if sky_clear(az.degrees, alt.degrees, mask):
+            clear_s += TRACK_STEP_S
+            clear_max = max(clear_max, alt.degrees)
+        t += TRACK_STEP_S
+    return clear_s, round(clear_max, 1)
+
+
+def mark_blocked(items: list[dict[str, Any]], cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """`blocked`: com máscara definida, passagem LRPT com menos céu livre que `sat_min_clear_s`."""
+    has_mask = bool(parse_mask(cfg.get("sat_horizon_mask")))
+    need = float(cfg.get("sat_min_clear_s") or 0)
+    return [p | {"blocked": bool(has_mask and p.get("kind") == "lrpt"
+                                 and float(p.get("clear_s") or 0) < need)} for p in items]
 
 
 # ---------- TLE e passagens ----------
@@ -92,7 +151,8 @@ async def tles() -> dict[str, Any]:
 
 
 def _compute(tle: dict[str, list[str]], lat: float, lon: float, hours: float, min_el: float,
-             start: datetime | None = None) -> list[dict[str, Any]]:
+             start: datetime | None = None,
+             mask: list[dict[str, float]] | None = None) -> list[dict[str, Any]]:
     here = wgs84.latlon(lat, lon, 20)
     begin = start or datetime.now(UTC)
     t0 = _ts.from_datetime(begin)
@@ -117,6 +177,9 @@ def _compute(tle: dict[str, list[str]], lat: float, lon: float, hours: float, mi
                 cur["los"] = t.utc_datetime().timestamp()
                 cur["los_az"] = round((sat - here).at(t).altaz()[1].degrees)
                 if cur["max_el"] >= min_el or meta["kind"] == "info":
+                    if meta["kind"] == "lrpt":
+                        cur["clear_s"], cur["clear_max_el"] = _clear_stats(
+                            sat, here, cur["aos"], cur["los"], mask or [])
                     items.append(cur | {
                         "sat": sid, "name": meta["name"], "freq": meta["freq"],
                         "kind": meta["kind"], "id": pass_id(sid, cur["aos"]),
@@ -236,8 +299,11 @@ async def now_positions() -> list[dict[str, Any]]:
 
 
 async def passes(force: bool = False) -> list[dict[str, Any]]:
-    if not force and time.time() - _passes["at"] < 1800 and _passes["items"]:
-        return [p for p in _passes["items"] if p["los"] > time.time()]
+    cfg = store.load_config()
+    mask = parse_mask(cfg.get("sat_horizon_mask"))
+    if (not force and time.time() - _passes["at"] < 1800 and _passes["items"]
+            and _passes.get("mask") == mask):
+        return mark_blocked([p for p in _passes["items"] if p["los"] > time.time()], cfg)
     rx = store.receiver()
     if rx is None:  # sem localização não há como calcular passagens
         return []
@@ -245,9 +311,9 @@ async def passes(force: bool = False) -> list[dict[str, Any]]:
     tle = data.get("tle") or {}
     if not tle:
         return []
-    items = await asyncio.to_thread(_compute, tle, rx[0], rx[1], 48.0, 0.0)
-    _passes.update(at=time.time(), items=items, tle_fetched=data.get("fetched"))
-    return [p for p in items if p["los"] > time.time()]
+    items = await asyncio.to_thread(_compute, tle, rx[0], rx[1], 48.0, 0.0, None, mask)
+    _passes.update(at=time.time(), items=items, tle_fetched=data.get("fetched"), mask=mask)
+    return mark_blocked([p for p in items if p["los"] > time.time()], cfg)
 
 
 # ---------- captura ----------
@@ -414,6 +480,7 @@ async def finalize_capture(*, interrupted: bool = False) -> None:
             "verdict": ver,
             "locked": bool(stats.get("first_sync_ts")),
             "pipeline_used": live.get("pipeline"),
+            "sky_track": list(live.get("sky") or []),
         })
         live["finalized"] = True
         _restore_sink_append()
@@ -425,12 +492,36 @@ async def finalize_capture(*, interrupted: bool = False) -> None:
                 pass
 
 
+def record_sky_point(text: str, stats: dict[str, Any], az: float, el: float, now: float) -> None:
+    """Linha de status do decodificador (Viterbi/Deframer) → ponto do céu com ou sem sincronismo."""
+    vm = _VITERBI_RE.search(text)
+    dm = _DEFRAMER_RE.search(text)
+    if not vm and not dm:
+        return
+    sync = any(m and m.group(1).upper() == "SYNCED" for m in (vm, dm))
+    stats.setdefault("sky", []).append(
+        {"t": round(now, 1), "az": round(az, 1), "el": round(el, 1), "sync": sync})
+
+
+def _sat_altaz_now() -> tuple[float, float] | None:
+    sat, here = _sky_ctx.get("sat"), _sky_ctx.get("here")
+    if sat is None or here is None:
+        return None
+    alt, az, _ = (sat - here).at(_ts.now()).altaz()
+    return az.degrees, alt.degrees
+
+
 def _install_sink_ingest() -> None:
     """O SatDump escreve SNR/Progress no stderr, que o leitor do processo só empilha em decoders.log["sat"]:
     o gancho da fila alimenta as estatísticas ao vivo."""
     def ingest(text: Any) -> None:
         if isinstance(text, str):
-            ingest_satdump_line(_strip_ansi(text))
+            clean = _strip_ansi(text)
+            ingest_satdump_line(clean)
+            if live and ("Viterbi" in clean or "Deframer" in clean):
+                pos = _sat_altaz_now()
+                if pos:
+                    record_sky_point(clean, live, pos[0], pos[1], time.time())
 
     decoders.log["sat"].hook = ingest  # type: ignore[attr-defined]
 
@@ -520,11 +611,47 @@ async def start_capture(sat_id: str, duration: float | None, gain: float | None)
         "sat": sat_id, "name": meta["name"], "start": now, "duration": dur,
         "freq": meta["freq"], "gain": g, "pipeline_used": pipeline, "sat_pipeline": choice,
     })
+    _sky_ctx.clear()
+    rx = store.receiver()
+    lines = ((await tles()).get("tle") or {}).get(sat_id)
+    if rx and lines:
+        _sky_ctx.update(sat=EarthSatellite(lines[1], lines[2], lines[0], _ts),
+                        here=wgs84.latlon(rx[0], rx[1], 20))
     if _monitor_task and not _monitor_task.done():
         _monitor_task.cancel()
     await _spawn_satdump(pipeline, out, meta, float(g), dur, sat_id)
     _monitor_task = asyncio.create_task(_monitor_capture())
     return ""
+
+
+def sky_quality() -> dict[str, Any]:
+    """Onde a antena trava: pontos az/el das capturas (com ou sem sync) e a taxa de sync por setor."""
+    points: list[dict[str, Any]] = []
+    if SAT_DIR.exists():
+        for d in sorted(SAT_DIR.iterdir(), reverse=True):
+            if not d.is_dir() or d.name.startswith("."):
+                continue
+            try:
+                track = json.loads((d / "capture.json").read_text()).get("sky_track") or []
+            except (OSError, ValueError):
+                continue
+            points.extend(p for p in track if isinstance(p, dict) and "az" in p and "el" in p)
+            if len(points) >= SKY_POINTS_MAX:
+                break
+    points = points[:SKY_POINTS_MAX]
+    bands = list(zip(SKY_EL_BANDS[:-1], SKY_EL_BANDS[1:], strict=True))
+    sectors: list[dict[str, Any]] = []
+    for a in range(0, 360, SKY_SECTOR_DEG):
+        for lo, hi in bands:
+            inside = [p for p in points if a <= float(p["az"]) % 360 < a + SKY_SECTOR_DEG
+                      and lo <= float(p["el"]) < hi]
+            if inside:
+                synced = sum(1 for p in inside if p.get("sync"))
+                sectors.append({"az_from": a, "az_to": a + SKY_SECTOR_DEG, "el_from": lo, "el_to": hi,
+                                "n": len(inside), "synced": synced,
+                                "ratio": round(synced / len(inside), 3)})
+    return {"points": [{"az": p["az"], "el": p["el"], "sync": bool(p.get("sync"))} for p in points],
+            "sectors": sectors, "step_s": SYNC_LINE_INTERVAL_S}
 
 
 def _image_priority(rel: str) -> tuple[int, str]:

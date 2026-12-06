@@ -811,6 +811,18 @@ const d: Dict = {
   'Gaussiana σ°': 'Гаусс σ°',
   'Preencher buracos até °': 'Заполнять разрывы до °',
   'Padrão': 'По умолчанию',
+  'Obstáculos no horizonte': 'Препятствия на горизонте',
+  'ex.: 60-120:40, 300-330:20': 'напр.: 60-120:40, 300-330:20',
+  'Céu livre mínimo (s)': 'Минимум чистого неба (с)',
+  'Salvar obstáculos': 'Сохранить препятствия',
+  'Obstáculos salvos': 'Препятствия сохранены',
+  'Obstáculo inválido: {s}': 'Неверное препятствие: {s}',
+  'Cada obstáculo é um setor do azimute inicial ao final, no sentido horário, tapado até a elevação indicada: 60-120:40 é um prédio a leste que cobre o céu até 40°. Com obstáculos definidos, a agenda pula passagens com menos céu livre que o mínimo.': 'Каждое препятствие — сектор от начального до конечного азимута по часовой стрелке, закрытый до указанного угла места: 60-120:40 — здание на востоке, закрывающее небо до 40°. Если препятствия заданы, расписание пропускает проходы, где чистого неба меньше минимума.',
+  'Céu livre': 'Чистое небо',
+  'atrás de obstáculo': 'за препятствием',
+  'Mostrar onde já travou': 'Показать, где был захват',
+  'obstáculo': 'препятствие',
+  '{n} pontos registrados': { one: '{n} точка', few: '{n} точки', many: '{n} точек', other: '{n} точки' },
 }
 
 export default d

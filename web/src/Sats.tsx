@@ -1,7 +1,7 @@
 // Autor: Matheus C. Pestana
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from './api'
-import type { Agenda, SatCapture, SatInfo, SatLive, SatNow, SatPass, SatTrack, StationStatus } from './api'
+import type { Agenda, HorizonSector, SatCapture, SatInfo, SatLive, SatNow, SatPass, SatTrack, SkyQuality, StationStatus } from './api'
 import { ago, fmtBytes, useConfigOnce } from './decoderUtil'
 import { Icon } from './Icon'
 import { NumField } from './NumField'
@@ -95,6 +95,30 @@ function dayLabel(key: string): string {
 
 type Viewer = { cap: SatCapture; img: string; i: number }
 
+const fmtDeg = (n: number) => String(Math.round(n * 10) / 10)
+
+/** Máscara → texto editável: "60-120:40, 300-330:20". */
+function maskToText(mask: HorizonSector[]): string {
+  return mask.map((m) => `${fmtDeg(m.az_from)}-${fmtDeg(m.az_to)}:${fmtDeg(m.el)}`).join(', ')
+}
+
+/** Texto → máscara; devolve o trecho inválido em `bad` (vazio = sem obstáculos). */
+function maskFromText(text: string): { mask: HorizonSector[]; bad: string | null } {
+  const mask: HorizonSector[] = []
+  for (const raw of text.split(/[,;\n]+/)) {
+    const part = raw.trim()
+    if (!part) continue
+    const m = /^(\d+(?:\.\d+)?)\s*°?\s*-\s*(\d+(?:\.\d+)?)\s*°?\s*:\s*(\d+(?:\.\d+)?)\s*°?$/.exec(part)
+    if (!m) return { mask: [], bad: part }
+    const [a, b, el] = [m[1], m[2], m[3]].map(Number)
+    if (a > 360 || b > 360 || el > 90 || el <= 0 || a === b) return { mask: [], bad: part }
+    mask.push({ az_from: a % 360, az_to: b % 360, el })
+  }
+  return { mask, bad: null }
+}
+
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+
 export function Sats({ status, busy, visible, run, flash, goto }: Props) {
   const { canControl } = useAuth()
   const locked = busy || !canControl
@@ -108,6 +132,10 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
   const [gain, setGain] = useState(40)
   const [minEl, setMinEl] = useState(20)
   const [pipeline, setPipeline] = useState<'auto' | '72k' | '80k'>('auto')
+  const [maskText, setMaskText] = useState('')
+  const [minClear, setMinClear] = useState(120)
+  const [sky, setSky] = useState<SkyQuality | null>(null)
+  const [showHits, setShowHits] = useState(true)
   const [onlyLrpt, setOnlyLrpt] = useState(true)
   const [selId, setSelId] = useState<string | null>(null)
   const [track, setTrack] = useState<SatTrack | null>(null)
@@ -120,7 +148,11 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
     if (c.sat_gain != null) setGain(c.sat_gain)
     if (c.sat_min_el != null) setMinEl(c.sat_min_el)
     if (c.sat_pipeline) setPipeline(c.sat_pipeline)
+    if (c.sat_horizon_mask) setMaskText(maskToText(c.sat_horizon_mask))
+    if (c.sat_min_clear_s != null) setMinClear(c.sat_min_clear_s)
   })
+
+  const parsedMask = useMemo(() => maskFromText(maskText), [maskText])
 
   const load = useCallback(
     (refresh = false) => {
@@ -135,6 +167,7 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
         })
         .catch(() => {})
       api.satCaptures().then(setCaps).catch(() => {})
+      api.satSkyQuality().then(setSky).catch(() => {})
     },
     [],
   )
@@ -232,6 +265,22 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
     }
   }
 
+  const saveMask = async () => {
+    if (!canControl) return
+    if (parsedMask.bad) {
+      flash(t('Obstáculo inválido: {s}', { s: parsedMask.bad }))
+      return
+    }
+    try {
+      await api.saveConfig({ sat_horizon_mask: parsedMask.mask, sat_min_clear_s: minClear })
+      setMaskText(maskToText(parsedMask.mask))
+      flash(t('Obstáculos salvos'))
+      load(true)
+    } catch (e) {
+      flash(String(e))
+    }
+  }
+
   const pruneEmpty = async () => {
     if (!canControl) return
     try {
@@ -302,6 +351,30 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
             </select>
           </label>
         </div>
+        <div className="dec-form">
+          <label>
+            {t('Obstáculos no horizonte')}
+            <input
+              className="sat-mask-input"
+              value={maskText}
+              placeholder={t('ex.: 60-120:40, 300-330:20')}
+              aria-invalid={parsedMask.bad ? true : undefined}
+              onChange={(e) => setMaskText(e.target.value)}
+            />
+          </label>
+          <label>
+            {t('Céu livre mínimo (s)')}
+            <NumField value={minClear} digits={0} onChange={setMinClear} />
+          </label>
+          <button type="button" disabled={!canControl} onClick={saveMask}>
+            {t('Salvar obstáculos')}
+          </button>
+        </div>
+        <p className="hint">
+          {t(
+            'Cada obstáculo é um setor do azimute inicial ao final, no sentido horário, tapado até a elevação indicada: 60-120:40 é um prédio a leste que cobre o céu até 40°. Com obstáculos definidos, a agenda pula passagens com menos céu livre que o mínimo.',
+          )}
+        </p>
         <div className="row">
           <label className="check">
             <input
@@ -386,6 +459,7 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
                     <th>{t('Quando')}</th>
                     <th>{t('Duração')}</th>
                     <th>{t('Elev. máx')}</th>
+                    <th>{t('Céu livre')}</th>
                     <th>{t('Trajeto')}</th>
                     <th />
                   </tr>
@@ -393,7 +467,7 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
                 <tbody>
                   {shown.map((p) => {
                     const isLive = p.aos <= now && now < p.los
-                    const good = p.max_el >= minEl
+                    const good = p.max_el >= minEl && !p.blocked
                     const sel = activePass?.id === p.id
                     return (
                       <tr
@@ -410,6 +484,10 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
                         <td>{isLive ? <b className="glow">{t('no céu')}</b> : until(p.aos, now)}</td>
                         <td>{t('{n} min', { n: Math.round((p.los - p.aos) / 60) })}</td>
                         <td className={good ? '' : 'muted'}>{fmtNum(p.max_el, 0)}°</td>
+                        <td className={p.blocked ? 'muted' : ''}>
+                          {p.clear_s != null ? mmss(p.clear_s) : '—'}
+                          {p.blocked ? <span className="muted"> · {t('atrás de obstáculo')}</span> : null}
+                        </td>
                         <td>
                           {dir(p.aos_az)} → {dir(p.los_az)}
                         </td>
@@ -432,7 +510,7 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
                   })}
                   {!shown.length && (
                     <tr>
-                      <td colSpan={7} className="muted">
+                      <td colSpan={8} className="muted">
                         {t('Sem passagens calculadas: defina a localização em Config e confira a internet do container (as órbitas vêm do CelesTrak).')}
                       </td>
                     </tr>
@@ -449,6 +527,8 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
                 live={livePos}
                 label={activePass?.name}
                 maxEl={activePass?.max_el ?? plotTrack.max_el}
+                mask={parsedMask.mask}
+                hits={showHits ? sky?.points : undefined}
               />
             ) : (
               <p className="hint">{t('Selecione uma passagem na tabela para ver o arco no céu.')}</p>
@@ -456,6 +536,38 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
             {livePos ? (
               <p className="hint">
                 {t('agora')} · az {fmtNum(livePos.az, 0)}° · el {fmtNum(livePos.el, 0)}°
+              </p>
+            ) : null}
+            {sky?.points.length ? (
+              <>
+                <label className="check">
+                  <input type="checkbox" checked={showHits} onChange={(e) => setShowHits(e.target.checked)} />
+                  {t('Mostrar onde já travou')}
+                </label>
+                <p className="sky-plot-legend muted">
+                  <span>
+                    <i className="on" />
+                    {t('travou')}
+                  </span>
+                  <span>
+                    <i className="off" />
+                    {t('sem travar')}
+                  </span>
+                  {parsedMask.mask.length ? (
+                    <span>
+                      <i className="mask" />
+                      {t('obstáculo')}
+                    </span>
+                  ) : null}
+                  <span>{tn('{n} ponto registrado', '{n} pontos registrados', sky.points.length)}</span>
+                </p>
+              </>
+            ) : parsedMask.mask.length ? (
+              <p className="sky-plot-legend muted">
+                <span>
+                  <i className="mask" />
+                  {t('obstáculo')}
+                </span>
               </p>
             ) : null}
           </div>

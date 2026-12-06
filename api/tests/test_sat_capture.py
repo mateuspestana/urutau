@@ -169,3 +169,80 @@ def test_finalize_processa_cadu_offline_quando_nao_ha_imagem(tmp_path, monkeypat
     meta = json.loads((d / "capture.json").read_text())
     assert meta["images"] == 1
     assert meta["verdict"] == "ok"
+
+
+MASK_LESTE = [{"az_from": 60, "az_to": 120, "el": 45}]
+
+
+def test_mascara_de_horizonte_setor_simples_e_que_cruza_o_norte():
+    mask = sats.parse_mask(MASK_LESTE + [{"az_from": 330, "az_to": 20, "el": 15}])
+    assert sats.sky_blocked(90, 40, mask)  # prédio a leste
+    assert not sats.sky_blocked(90, 50, mask)  # acima do prédio
+    assert not sats.sky_blocked(200, 30, mask)  # oeste livre
+    assert sats.sky_blocked(350, 10, mask) and sats.sky_blocked(10, 10, mask)  # cruza 0°
+    assert not sats.sky_clear(200, 8, mask)  # abaixo de 10° nunca conta como céu livre
+
+
+def test_parse_mask_descarta_lixo_e_normaliza():
+    raw = [{"az_from": -30, "az_to": 400, "el": 120}, {"az_from": 1}, {"az_from": 0, "az_to": 10, "el": 0}, "x"]
+    assert sats.parse_mask(raw) == [{"az_from": 330.0, "az_to": 40.0, "el": 90.0}]
+
+
+def test_passagem_bloqueada_so_com_mascara():
+    p = {"kind": "lrpt", "clear_s": 60.0}
+    assert not sats.mark_blocked([p], {"sat_horizon_mask": [], "sat_min_clear_s": 120})[0]["blocked"]
+    assert sats.mark_blocked([p], {"sat_horizon_mask": MASK_LESTE, "sat_min_clear_s": 120})[0]["blocked"]
+    info = {"kind": "info", "clear_s": 0}
+    assert not sats.mark_blocked([info], {"sat_horizon_mask": MASK_LESTE, "sat_min_clear_s": 120})[0]["blocked"]
+
+
+def test_clear_s_da_passagem_real_com_predio_a_leste():
+    """Passagem de 06/12/2026 (Meteor-M2 4, máx 41° a leste): o prédio tira o trecho mais alto."""
+    from datetime import UTC, datetime
+
+    tle = ["METEOR-M2 4", "1 59051U 24039A   26339.53556227  .00000026  00000+0  31242-4 0  9999",
+           "2 59051  98.7274 296.8816 0007807  40.6379 319.5380 14.22445413143625"]
+    start = datetime.fromtimestamp(1796577636 - 300, UTC)
+    full = sats._compute({"meteor-m2-4": tle}, -22.96619, -43.184009, 1.0, 20.0, start)
+    masked = sats._compute({"meteor-m2-4": tle}, -22.96619, -43.184009, 1.0, 20.0, start,
+                           sats.parse_mask([{"az_from": 0, "az_to": 120, "el": 45}]))
+    assert len(full) == len(masked) == 1
+    assert full[0]["clear_s"] > 400
+    assert masked[0]["clear_s"] < full[0]["clear_s"] / 2
+    assert masked[0]["clear_max_el"] < full[0]["clear_max_el"]
+
+
+def test_agenda_pula_passagem_bloqueada():
+    from app import schedule
+
+    cfg = {"sat_auto": True, "sat_min_el": 20}
+    base = {"kind": "lrpt", "sat": "meteor-m2-4", "name": "Meteor-M2 4", "max_el": 41,
+            "aos": 2000.0, "los": 2800.0}
+    segs = schedule.plan(1000.0, cfg, [], [base | {"blocked": True}], [])
+    assert not [s for s in segs if s.kind == "sat"]
+    segs = schedule.plan(1000.0, cfg, [], [base | {"blocked": False}], [])
+    assert [s for s in segs if s.kind == "sat"]
+
+
+def test_linhas_de_status_viram_pontos_do_ceu():
+    st: dict = {}
+    sats.record_sky_point(LINE_NOSYNC, st, 150.0, 20.0, 1.0)
+    sats.record_sky_point(LINE_SYNC, st, 110.0, 35.0, 11.0)
+    sats.record_sky_point(LINE_SNR, st, 100.0, 38.0, 21.0)  # só SNR: não é ponto de sync
+    assert [(p["az"], p["sync"]) for p in st["sky"]] == [(150.0, False), (110.0, True)]
+
+
+def test_sky_quality_agrega_por_setor(tmp_path, monkeypatch):
+    import json
+
+    sat = tmp_path / "sat"
+    d = sat / "20261206_1420_meteor-m2-4"
+    d.mkdir(parents=True)
+    track = [{"t": 1, "az": 110, "el": 35, "sync": True}, {"t": 2, "az": 115, "el": 36, "sync": False},
+             {"t": 3, "az": 270, "el": 50, "sync": True}]
+    (d / "capture.json").write_text(json.dumps({"sky_track": track}))
+    monkeypatch.setattr(sats, "SAT_DIR", sat)
+    q = sats.sky_quality()
+    assert len(q["points"]) == 3
+    leste = next(s for s in q["sectors"] if s["az_from"] == 90 and s["el_from"] == 20)
+    assert leste["n"] == 2 and leste["synced"] == 1 and leste["ratio"] == 0.5

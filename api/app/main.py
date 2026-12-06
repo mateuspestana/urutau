@@ -147,6 +147,8 @@ class ConfigIn(BaseModel):
     sat_min_el: float | None = None
     sat_gain: float | None = None
     sat_pipeline: str | None = None
+    sat_horizon_mask: list[dict[str, float]] | None = None
+    sat_min_clear_s: float | None = Field(default=None, ge=0, le=1800)
     rec_max_gb: float | None = None
     tiles_max_mb: float | None = None
     adsb_serial: str | None = None
@@ -311,6 +313,8 @@ async def get_config() -> dict[str, Any]:
 @app.put("/api/config")
 async def put_config(body: ConfigIn) -> dict[str, Any]:
     patch = {k: v for k, v in body.model_dump().items() if v is not None}
+    if "sat_horizon_mask" in patch:
+        patch["sat_horizon_mask"] = sats.parse_mask(patch["sat_horizon_mask"])
     return store.save_config(patch)
 
 
@@ -548,6 +552,11 @@ async def sat_pass_track(pass_id: str) -> dict[str, Any]:
     if not tr:
         raise HTTPException(404, "passagem não encontrada")
     return tr
+
+
+@app.get("/api/sat/sky-quality")
+async def sat_sky_quality() -> dict[str, Any]:
+    return await asyncio.to_thread(sats.sky_quality)
 
 
 @app.get("/api/sat/now")
