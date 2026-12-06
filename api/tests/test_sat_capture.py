@@ -113,3 +113,59 @@ def test_log_do_satdump_alimenta_as_estatisticas_ao_vivo():
         sats.live.clear()
     decoders.log["sat"].append("(I) Peak SNR: 99.0dB")  # sem gancho: só guarda
     assert not sats.live
+
+
+def test_satdump_ao_vivo_roda_a_etapa_das_imagens(monkeypatch):
+    """Sem --finish_processing o SatDump ao vivo para no .cadu e nunca gera as imagens MSU-MR."""
+    import asyncio
+
+    from app import sdr
+
+    seen: dict = {}
+
+    async def fake_start_lines(mode, cmd, *a, **k):
+        seen["cmd"] = cmd
+
+    monkeypatch.setattr(sdr, "start_lines", fake_start_lines)
+    asyncio.run(sats._spawn_satdump(sats.PIPELINE_72K, sats.SAT_DIR / "x", sats.BY_ID["meteor-m2-4"],
+                                    40.0, 600, "meteor-m2-4"))
+    sats._restore_sink_append()
+    assert "--finish_processing" in seen["cmd"]
+
+
+def test_finalize_processa_cadu_offline_quando_nao_ha_imagem(tmp_path, monkeypatch):
+    """Travou, gravou .cadu, mas não saiu imagem: o finalize roda o SatDump offline sobre o .cadu."""
+    import asyncio
+    import json
+    import time
+
+    sat = tmp_path / "sat"
+    d = sat / "20261206_1420_meteor-m2-4"
+    d.mkdir(parents=True)
+    (d / f"{sats.PIPELINE_72K}.cadu").write_bytes(b"\0" * sats.MIN_CADU_BYTES)
+    monkeypatch.setattr(sats, "SAT_DIR", sat)
+    calls: list = []
+
+    class Proc:
+        returncode = 0
+
+        async def wait(self):
+            return 0
+
+    async def fake_exec(*cmd, **k):
+        calls.append(cmd)
+        (d / "MSU-MR").mkdir(exist_ok=True)
+        (d / "MSU-MR" / "MSU-MR-1.png").write_bytes(b"x")
+        return Proc()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    sats.live.clear()
+    sats.live.update({"dir": d.name, "started_at": time.time() - 600, "first_sync_ts": 1.0, "viterbi_sync_n": 3})
+    try:
+        asyncio.run(sats.finalize_capture())
+    finally:
+        sats.live.clear()
+    assert calls and calls[0][1:3] == (sats.PIPELINE_72K, "cadu")
+    meta = json.loads((d / "capture.json").read_text())
+    assert meta["images"] == 1
+    assert meta["verdict"] == "ok"

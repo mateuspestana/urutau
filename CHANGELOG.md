@@ -2,6 +2,13 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.7.1] - 2026-12-06
+
+### Corrigido
+
+- Captura de satélite: passagens Meteor que travavam o sinal terminavam com veredito "travou, sem imagem", mesmo com o `.cadu` gravado. O SatDump ao vivo só roda a demodulação e o decodificador (o `live_cfg` do pipeline). As imagens MSU-MR saem de uma etapa seguinte, que só roda com `--finish_processing`, e a API não passava essa opção. Agora passa, e a agenda dá 3 min de folga depois do fim da passagem para essa etapa terminar.
+- Rede de segurança: se uma captura termina sem imagem mas com `.cadu`, a API roda o SatDump offline sobre o arquivo antes de dar o veredito.
+
 ## [0.7.0] - 2026-11-16
 
 ### Adicionado

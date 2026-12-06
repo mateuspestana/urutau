@@ -34,6 +34,10 @@ SYNC_LINE_INTERVAL_S = 10.0
 MIN_CAPTURE_S = 60.0
 PIPELINE_72K = "meteor_m2-x_lrpt"
 PIPELINE_80K = "meteor_m2-x_lrpt_80k"
+# O SatDump ao vivo só roda demod + decodificador (live_cfg do pipeline); as imagens MSU-MR
+# saem da etapa seguinte, que precisa de --finish_processing ou de uma rodada offline sobre o .cadu.
+OFFLINE_TIMEOUT_S = 600.0
+MIN_CADU_BYTES = 1024 * 50
 
 # NOAA 15/18/19 (APT) foram desativados em 2025; ficam de fora.
 SATS: list[dict[str, Any]] = [
@@ -354,6 +358,32 @@ def live_status() -> dict[str, Any] | None:
     }
 
 
+async def process_cadu_offline(out: Path) -> int:
+    """Gera as imagens a partir dos .cadu da pasta (rede de segurança se a etapa final não rodou)."""
+    for cadu in sorted(out.glob("*.cadu")):
+        pipeline = cadu.stem
+        if pipeline not in (PIPELINE_72K, PIPELINE_80K) or cadu.stat().st_size < MIN_CADU_BYTES:
+            continue
+        cmd = ["satdump", pipeline, "cadu", str(cadu), str(out)]
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        except OSError as e:
+            decoders.log["sat"].append(f"api: processamento offline falhou: {e}")
+            return _count_images(out)
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=OFFLINE_TIMEOUT_S)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+            decoders.log["sat"].append(f"api: processamento offline de {cadu.name} estourou o tempo")
+            continue
+        decoders.log["sat"].append(f"api: {cadu.name} processado offline (código {proc.returncode})")
+        if _count_images(out):
+            break
+    return _count_images(out)
+
+
 async def finalize_capture(*, interrupted: bool = False) -> None:
     """Grava veredito e estatísticas no capture.json. Idempotente."""
     async with _finalize_lock:
@@ -363,6 +393,8 @@ async def finalize_capture(*, interrupted: bool = False) -> None:
         started = float(live.get("started_at") or time.time())
         elapsed = time.time() - started
         images = _count_images(out) if out.is_dir() else 0
+        if images == 0 and out.is_dir():
+            images = await process_cadu_offline(out)
         stats = {
             "snr_peak": live.get("snr_peak"),
             "snr_mean": round(float(live["snr_mean"]), 3) if live.get("snr_mean") is not None else None,
@@ -411,7 +443,7 @@ async def _spawn_satdump(pipeline: str, out: Path, meta: dict[str, Any], g: floa
                          sat_id: str) -> None:
     cmd = ["satdump", "live", pipeline, str(out), "--source", "rtlsdr", *sdr.device_args("satdump"),
            "--samplerate", "1.024e6", "--frequency", f"{meta['freq']}e6", "--gain", str(g),
-           "--timeout", str(max(30, dur))]
+           "--timeout", str(max(30, dur)), "--finish_processing"]
     sink = decoders.log["sat"]
     _install_sink_ingest()
 

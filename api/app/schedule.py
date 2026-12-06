@@ -466,7 +466,9 @@ async def _start_segment(seg: Segment, prev: str, paused: dict[str, Any] | None 
         now = time.time()
         dur = int(max(60, los - now + 20))
         extra = {"sat": seg.params.get("sat"), "duration": dur}
-        until = now + dur + 15
+        # folga para o SatDump gerar as imagens depois do --timeout (--finish_processing);
+        # o processo sai sozinho ao terminar, então a folga só pesa se ele travar
+        until = now + dur + 180
     else:
         until = seg.end
 
