@@ -35,7 +35,7 @@ class SinkDeque(deque):
 
 
 log: dict[str, deque[str]] = {
-    k: (SinkDeque(maxlen=30) if k == "sat" else deque(maxlen=30)) for k in ("ais", "ism", "aprs", "sonde", "sat", "rds")
+    k: (SinkDeque(maxlen=30) if k == "sat" else deque(maxlen=30)) for k in ("ais", "ism", "aprs", "sonde", "sat", "rds", "sstv")
 }
 
 # AIS: campos que não interessam no estado do navio

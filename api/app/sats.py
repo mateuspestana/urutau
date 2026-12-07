@@ -54,8 +54,8 @@ SATS: list[dict[str, Any]] = [
      "pipeline": PIPELINE_72K},
     {"id": "meteor-m2-4", "name": "Meteor-M2 4", "norad": 59051, "freq": 137.9, "kind": "lrpt",
      "pipeline": PIPELINE_72K},
-    {"id": "iss", "name": "ISS", "norad": 25544, "freq": 145.8, "kind": "info",
-     "note": "voz/SSTV em 145.800 FM (eventos) e APRS em 145.825"},
+    {"id": "iss", "name": "ISS", "norad": 25544, "freq": 437.55, "kind": "info",
+     "note": "SSTV nos eventos da ARISS (437.550 FM desde 2026; aba SSTV), voz em 145.800 e APRS em 145.825"},
 ]
 BY_ID = {s["id"]: s for s in SATS}
 
@@ -725,10 +725,12 @@ def captures(limit: int = 30) -> list[dict[str, Any]]:
     return out
 
 
-def safe_path(rel: str) -> Path | None:
+def safe_path(rel: str, root: Path | None = None) -> Path | None:
+    """Arquivo dentro de `root` (padrão SAT_DIR; o SSTV passa a pasta dele), sem `..`."""
+    root = root or SAT_DIR
     try:
-        base = SAT_DIR.resolve()
-        p = (SAT_DIR / rel).resolve()
+        base = root.resolve()
+        p = (root / rel).resolve()
     except OSError:
         return None
     if base not in p.parents or not p.is_file():
@@ -754,9 +756,10 @@ def _flatten(im: Any) -> Any:
     return im.convert("RGB")
 
 
-def make_thumb(rel: str, w: int = 480) -> Path | None:
-    """Gera (ou reusa) miniatura JPEG em SAT_DIR/.thumbs/. Valida com safe_path."""
-    src = safe_path(rel)
+def make_thumb(rel: str, w: int = 480, root: Path | None = None) -> Path | None:
+    """Gera (ou reusa) miniatura JPEG em <root>/.thumbs/ (padrão SAT_DIR). Valida com safe_path."""
+    thumbs = THUMB_DIR if root is None else root / ".thumbs"
+    src = safe_path(rel, root)
     if not src:
         return None
     if src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
@@ -767,12 +770,12 @@ def make_thumb(rel: str, w: int = 480) -> Path | None:
     except OSError:
         return None
     key = hashlib.sha1(f"{rel}|{width}|{mtime}".encode()).hexdigest()[:20]
-    out = THUMB_DIR / f"{key}_{width}.jpg"
+    out = thumbs / f"{key}_{width}.jpg"
     if out.is_file():
         return out
     try:
         from PIL import Image
-        THUMB_DIR.mkdir(parents=True, exist_ok=True)
+        thumbs.mkdir(parents=True, exist_ok=True)
         with Image.open(src) as im:
             im = _flatten(im)
             im.thumbnail((width, width), Image.Resampling.LANCZOS)
@@ -782,13 +785,14 @@ def make_thumb(rel: str, w: int = 480) -> Path | None:
     return out if out.is_file() else None
 
 
-def safe_capture_dir(dirname: str) -> Path | None:
-    """Diretório de captura dentro de SAT_DIR (bloqueia `..`)."""
+def safe_capture_dir(dirname: str, root: Path | None = None) -> Path | None:
+    """Diretório de captura dentro de `root` (padrão SAT_DIR), bloqueando `..`."""
     if not dirname or "/" in dirname or "\\" in dirname or dirname.startswith("."):
         return None
+    root = root or SAT_DIR
     try:
-        base = SAT_DIR.resolve()
-        p = (SAT_DIR / dirname).resolve()
+        base = root.resolve()
+        p = (root / dirname).resolve()
     except OSError:
         return None
     if p.parent != base or not p.is_dir():
@@ -831,12 +835,12 @@ async def reprocess_capture(dirname: str) -> tuple[bool, str, int]:
     return True, "", images
 
 
-def zip_capture(dirname: str) -> Path | None:
+def zip_capture(dirname: str, root: Path | None = None) -> Path | None:
     """ZIP temporário com as imagens e os metadados da captura (sem .cadu/.cbor, que só servem ao SatDump).
     PNG já é comprimido: vai sem recomprimir."""
     import tempfile
     import zipfile
-    src = safe_capture_dir(dirname)
+    src = safe_capture_dir(dirname, root)
     if not src:
         return None
     fd, name = tempfile.mkstemp(prefix=f"urutau_{dirname}_", suffix=".zip")

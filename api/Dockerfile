@@ -36,6 +36,15 @@ RUN git clone --depth 1 -b 1.2.2 https://github.com/SatDump/SatDump.git \
     && cmake --build SatDump/build -j"$(nproc)" && cmake --install SatDump/build
 
 # Estágio 2: a imagem da API
+# SSTV: urutau-sstv (decodificador ao vivo, deste repositório) e slowrx-cli (reprocessa o WAV);
+# a decodificação é do crate slowrx 0.5.1 (MIT). Rust puro: sai nativo em amd64 e arm64.
+FROM rust:1-slim-bookworm AS sstv
+WORKDIR /src
+COPY sstv/Cargo.toml sstv/Cargo.lock ./
+COPY sstv/src ./src
+RUN cargo build --release --locked && install -m755 target/release/urutau-sstv /usr/local/bin/ \
+    && cargo install slowrx --version 0.5.1 --features cli --locked --root /usr/local
+
 FROM python:3.12-slim-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -48,10 +57,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=decoders /usr/local/lib/libacars-2.so* /usr/local/lib/
 COPY --from=decoders /usr/local/bin/acarsdec /usr/local/bin/dumpvdl2 /usr/local/bin/AIS-catcher /usr/local/bin/redsea /usr/local/bin/
 COPY --from=decoders /opt/satdump /opt/satdump
+COPY --from=sstv /usr/local/bin/urutau-sstv /usr/local/bin/slowrx-cli /usr/local/bin/
 # libs do SatDump pelo ldconfig (nada de LD_LIBRARY_PATH global)
 RUN echo /opt/satdump/lib > /etc/ld.so.conf.d/satdump.conf && ldconfig \
     && ln -s /opt/satdump/bin/satdump /usr/local/bin/satdump \
-    && for b in acarsdec dumpvdl2 AIS-catcher redsea satdump rtl_433 multimon-ng; do \
+    && for b in acarsdec dumpvdl2 AIS-catcher redsea satdump rtl_433 multimon-ng urutau-sstv slowrx-cli; do \
          ldd "$(command -v $b)" | grep -q "not found" && { echo "faltam libs: $b"; ldd "$(command -v $b)" | grep "not found"; exit 1; } || true; done \
     && dumpvdl2 --version && redsea --version
 

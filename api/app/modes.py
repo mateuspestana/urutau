@@ -107,6 +107,9 @@ async def apply(mode: str, freq: float | None = None, gain: float | None = None,
     elif mode == "sat":
         from . import sats  # import tardio: sats importa modes
         err = await sats.start_capture((extra or {}).get("sat") or "", (extra or {}).get("duration"), gain)
+    elif mode == "sstv":
+        from . import sstv
+        err = await sstv.start_capture(freq, gain, extra)
     elif mode == "spectrum":
         # scan é endpoint separado; aqui só libera o dongle
         await sdr.start_idle()

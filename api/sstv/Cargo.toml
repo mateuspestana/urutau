@@ -1,0 +1,19 @@
+# Autor: Matheus C. Pestana
+# Decodificador SSTV ao vivo do Urutau: PCM s16le mono no stdin → PNG por imagem + eventos JSON no stdout.
+# A decodificação é do crate slowrx (port em Rust do slowrx, MIT); aqui só a ponte com a API.
+[package]
+name = "urutau-sstv"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+slowrx = "=0.5.1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

@@ -5,6 +5,7 @@
 # dependências e builds
 web/node_modules/
 web/dist/
+api/sstv/target/
 *.tsbuildinfo
 __pycache__/
 *.pyc

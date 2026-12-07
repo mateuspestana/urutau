@@ -34,6 +34,8 @@ from . import (
     sats,
     schedule,
     sdr,
+    sstv,
+    sstv_events,
     store,
     tiles,
     tower_cycle,
@@ -118,6 +120,15 @@ class MarkerIn(BaseModel):
     color: str = "#e8a838"
 
 
+class SstvManualEventIn(BaseModel):
+    title: str = ""
+    start: float | str
+    end: float | str
+    freq_mhz: float = Field(ge=24, le=1300)
+    mode: str | None = None
+    norad: int | None = None
+
+
 class ConfigIn(BaseModel):
     lat: float | None = None
     lon: float | None = None
@@ -152,6 +163,11 @@ class ConfigIn(BaseModel):
     sat_fill_missing: bool | None = None
     sat_project: bool | None = None
     sat_min_clear_s: float | None = Field(default=None, ge=0, le=1800)
+    sstv_auto: bool | None = None
+    sstv_min_el: float | None = Field(default=None, ge=0, le=90)
+    sstv_gain: float | None = Field(default=None, ge=0, le=60)
+    sstv_min_clear_s: float | None = Field(default=None, ge=0, le=1800)
+    sstv_manual_events: list[SstvManualEventIn] | None = None
     rec_max_gb: float | None = None
     tiles_max_mb: float | None = None
     adsb_serial: str | None = None
@@ -318,6 +334,10 @@ async def put_config(body: ConfigIn) -> dict[str, Any]:
     patch = {k: v for k, v in body.model_dump().items() if v is not None}
     if "sat_horizon_mask" in patch:
         patch["sat_horizon_mask"] = sats.parse_mask(patch["sat_horizon_mask"])
+    if "sstv_manual_events" in patch:
+        bad = [m for m in patch["sstv_manual_events"] if not sstv_events.manual_events({"sstv_manual_events": [m]})]
+        if bad:
+            raise HTTPException(400, f"evento manual inválido: {bad[0].get('title') or bad[0].get('start')}")
     return store.save_config(patch)
 
 
@@ -619,6 +639,68 @@ async def sat_thumb(rel: str, w: int = 480) -> Any:
     return FileResponse(p, media_type="image/jpeg")
 
 
+# ---------- SSTV ----------
+
+@app.get("/api/sstv/events")
+async def sstv_event_list(refresh: bool = False) -> dict[str, Any]:
+    data = await sstv_events.all_events(force=refresh)
+    try:
+        items = await sstv.passes(data["events"], force=refresh)
+    except Exception as e:
+        items = []
+        decoders.log["sstv"].append(f"api: passagens SSTV {e}")
+    cfg = store.load_config()
+    return data | {"passes": items, "live": sstv.live_status(), "log": list(decoders.log["sstv"]),
+                   "config": {k: cfg.get(k) for k in ("sstv_auto", "sstv_min_el", "sstv_gain",
+                                                      "sstv_min_clear_s", "sstv_manual_events")}}
+
+
+@app.get("/api/sstv/captures")
+async def sstv_captures() -> list[dict[str, Any]]:
+    return await asyncio.to_thread(sstv.captures)
+
+
+@app.delete("/api/sstv/captures/{dirname}")
+async def sstv_capture_delete(dirname: str) -> dict[str, Any]:
+    ok, err = await asyncio.to_thread(sstv.delete_capture, dirname)
+    if not ok:
+        raise HTTPException(409 if err == "captura em andamento" else 400, err or "não apagou")
+    return {"ok": True}
+
+
+@app.get("/api/sstv/captures/{dirname}/zip")
+async def sstv_capture_zip(dirname: str) -> Any:
+    path = await asyncio.to_thread(sstv.zip_capture, dirname)
+    if not path:
+        raise HTTPException(404, "captura não encontrada")
+    return FileResponse(path, media_type="application/zip", filename=f"urutau_sstv_{dirname}.zip",
+                        background=BackgroundTask(path.unlink, missing_ok=True))
+
+
+@app.post("/api/sstv/captures/{dirname}/reprocess")
+async def sstv_capture_reprocess(dirname: str) -> dict[str, Any]:
+    ok, err, images = await sstv.reprocess_capture(dirname)
+    if not ok:
+        raise HTTPException(409 if err == "captura em andamento" else 400, err)
+    return {"ok": True, "images": images}
+
+
+@app.get("/api/sstv/file/{rel:path}")
+async def sstv_file(rel: str) -> Any:
+    p = sstv.safe_path(rel)
+    if not p:
+        raise HTTPException(404, "arquivo não encontrado")
+    return FileResponse(p)
+
+
+@app.get("/api/sstv/thumb/{rel:path}")
+async def sstv_thumb(rel: str, w: int = 480) -> Any:
+    p = await asyncio.to_thread(sstv.make_thumb, rel, w)
+    if not p:
+        raise HTTPException(404, "miniatura indisponível")
+    return FileResponse(p, media_type="image/jpeg")
+
+
 # ---------- agenda unificada ----------
 
 class ScheduleEntryIn(BaseModel):
@@ -646,9 +728,13 @@ async def schedule_timeline(hours: float = 48.0) -> dict[str, Any]:
     hours = max(1.0, min(float(hours), 168.0))
     cfg = store.load_config()
     passes = await sats.passes() if cfg.get("sat_auto") else []
+    try:
+        sstv_passes = await sstv.passes() if cfg.get("sstv_auto") else []
+    except Exception:
+        sstv_passes = []
     return {
         "hours": hours,
-        "segments": schedule.timeline(hours=hours, passes=passes),
+        "segments": schedule.timeline(hours=hours, passes=passes, sstv_passes=sstv_passes),
         "agenda": schedule.agenda_status() | {"tle_fetched": sats.agenda_status().get("tle_fetched")},
         "entries": schedule.list_entries(),
         "skips": schedule.list_skips(),

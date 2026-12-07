@@ -1,7 +1,7 @@
 // Autor: Matheus C. Pestana
 import { useEffect, useState } from 'react'
 import { api } from './api'
-import type { DatalinkStats, LogStats, ObsSource, ObsStats, RangeSummary, SatPass, Sighting, StationEvent, StationStatus } from './api'
+import type { DatalinkStats, LogStats, ObsSource, ObsStats, RangeSummary, SatPass, Sighting, SstvPass, StationEvent, StationStatus } from './api'
 import type { AdsbSummary } from './AdsbPanel'
 import type { PcmAudio } from './useAudio'
 import { eventKind, fmtDate, fmtNum, t, tApi } from './i18n'
@@ -25,6 +25,7 @@ export function Overview({ status, range, adsb, audio, goto, visible }: Props) {
   const [dec, setDec] = useState<Partial<Record<ObsSource, ObsStats>>>({})
   const [dl, setDl] = useState<DatalinkStats | null>(null)
   const [nextPass, setNextPass] = useState<SatPass | null>(null)
+  const [nextSstv, setNextSstv] = useState<SstvPass | null>(null)
 
   useEffect(() => {
     if (!visible) return
@@ -38,6 +39,10 @@ export function Overview({ status, range, adsb, audio, goto, visible }: Props) {
       api
         .satPasses()
         .then((r) => setNextPass(r.passes.find((p) => p.kind === 'lrpt' && p.max_el >= r.agenda.sat_min_el && !p.blocked) || null))
+        .catch(() => {})
+      api
+        .sstvEvents()
+        .then((r) => setNextSstv(r.passes.find((p) => p.max_el >= (r.config.sstv_min_el ?? 15) && !p.blocked) || null))
         .catch(() => {})
     }
     load()
@@ -174,6 +179,14 @@ export function Overview({ status, range, adsb, audio, goto, visible }: Props) {
                 : '—'}
             </b>
           </div>
+          {nextSstv ? (
+            <div className="card">
+              {t('Próx. SSTV')}
+              <b>
+                {`${fmtDate(nextSstv.aos, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · ${fmtNum(nextSstv.max_el, 0)}°`}
+              </b>
+            </div>
+          ) : null}
         </div>
       </section>
 

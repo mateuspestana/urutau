@@ -23,9 +23,11 @@ AGENDA_MAX = 200
 
 # prioridades
 PRI_ONCE = 0
-PRI_SAT = 1
-PRI_SONDE = 2
-PRI_RECUR = 3
+PRI_SSTV = 1  # eventos SSTV são raros e curtos: passam na frente do Meteor
+PRI_SAT = 2
+PRI_SONDE = 3
+PRI_RECUR = 4
+SSTV_PAD_S = 30  # começa antes do AOS: o primeiro quadro pode sair logo que a ISS sobe
 
 USER_MODES = ("fm", "airband", "ais", "aprs", "ism", "acars", "vdl2", "sonde")
 
@@ -40,7 +42,7 @@ class Segment:
     id: str
     start: float
     end: float
-    kind: str  # sat | sonde | once | daily | weekly | audio
+    kind: str  # sat | sstv | sonde | once | daily | weekly | audio
     label: str
     priority: int
     mode: str
@@ -232,11 +234,35 @@ def _entry_occurrences(entry: dict[str, Any], t0: float, t1: float) -> list[tupl
 
 def plan(now: float, cfg: dict[str, Any], entries: list[dict[str, Any]],
          passes: list[dict[str, Any]], skips: list[dict[str, Any]],
-         horizon_h: float = 48.0) -> list[Segment]:
+         horizon_h: float = 48.0, sstv_passes: list[dict[str, Any]] | None = None) -> list[Segment]:
     """Monta os segmentos no horizonte. Função pura."""
     t1 = now + horizon_h * 3600
     skip_s = _skip_set(skips)
     segs: list[Segment] = []
+
+    # SSTV: passagens do satélite dentro dos eventos ARISS (ou manuais) confirmados
+    if cfg.get("sstv_auto"):
+        min_el = float(cfg.get("sstv_min_el", 15))
+        for p in sstv_passes or []:
+            if float(p.get("max_el") or 0) < min_el or p.get("blocked") or not p.get("freq"):
+                continue
+            aos, los = float(p["aos"]), float(p["los"])
+            start, end = aos - SSTV_PAD_S, los + SSTV_PAD_S
+            if end <= now or start >= t1:
+                continue
+            ref = f"sstv:{p.get('norad')}:{int(aos)}"
+            name = p.get("name") or "ISS"
+            st = "skipped" if _is_skipped(ref, aos, skip_s) else "planned"
+            segs.append(Segment(
+                id=ref, start=start, end=end, kind="sstv", label=f"SSTV {name} máx {p.get('max_el')}°",
+                priority=PRI_SSTV, mode="sstv", ref=ref, params={
+                    "freq": p.get("freq"), "gain": cfg.get("sstv_gain", 40.0), "aos": aos, "los": los,
+                    "max_el": p.get("max_el"), "name": name, "norad": p.get("norad"),
+                    "sstv_mode": p.get("sstv_mode"), "event_id": p.get("event_id"),
+                    "event_title": p.get("event_title"),
+                },
+                state=st, reason="pulado" if st == "skipped" else "",
+            ))
 
     # satélites
     if cfg.get("sat_auto"):
@@ -471,6 +497,14 @@ async def _start_segment(seg: Segment, prev: str, paused: dict[str, Any] | None 
         # folga para o SatDump gerar as imagens depois do --timeout (--finish_processing);
         # o processo sai sozinho ao terminar, então a folga só pesa se ele travar
         until = now + dur + 180
+    elif seg.mode == "sstv":
+        los = float(seg.params.get("los") or seg.end)
+        now = time.time()
+        dur = int(max(60, los - now + SSTV_PAD_S))
+        extra = {"duration": dur, "sat_name": seg.params.get("name"), "norad": seg.params.get("norad"),
+                 "sstv_mode": seg.params.get("sstv_mode"), "event_id": seg.params.get("event_id"),
+                 "event_title": seg.params.get("event_title"), "max_el": seg.params.get("max_el")}
+        until = now + dur + 60  # o decodificador sai sozinho; a folga só pesa se ele travar
     else:
         until = seg.end
 
@@ -510,7 +544,7 @@ async def _stop_recording() -> None:
 async def _restore(prev: str) -> None:
     await _stop_recording()
     job.clear()
-    if sdr.state.mode in ("sat", "sonde", "idle") or sdr.state.mode in USER_MODES:
+    if sdr.state.mode in ("sat", "sstv", "sonde", "idle") or sdr.state.mode in USER_MODES:
         # devolve o modo base (ADS-B etc.); se já for o prev, só limpa
         if sdr.state.mode != prev:
             await modes.apply(prev, origin="agenda: fim")
@@ -574,7 +608,7 @@ async def _apply_action(action: Action, mode: str) -> None:
         if time.time() < float(suppressed.get(key, 0)):
             return
         # sat/sonde também checam chave genérica
-        if action.segment.kind == "sat" and time.time() < float(suppressed.get("sat", 0)):
+        if action.segment.kind in ("sat", "sstv") and time.time() < float(suppressed.get(action.segment.kind, 0)):
             return
         if action.segment.kind == "sonde" and time.time() < float(suppressed.get("sonde", 0)):
             return
@@ -593,14 +627,19 @@ async def tick() -> None:
         if now >= until:
             suppressed.pop(k, None)
 
-    from . import sats
+    from . import sats, sstv
     try:
         passes = await sats.passes() if cfg.get("sat_auto") else []
     except Exception as e:
         passes = []
         decoders.log["sat"].append(f"agenda: passagens {e}")
+    try:
+        sstv_passes = await sstv.passes() if cfg.get("sstv_auto") else []
+    except Exception as e:
+        sstv_passes = []
+        decoders.log["sstv"].append(f"agenda: passagens SSTV {e}")
 
-    segments = plan(now, cfg, data["entries"], passes, data["skips"], horizon_h=48.0)
+    segments = plan(now, cfg, data["entries"], passes, data["skips"], horizon_h=48.0, sstv_passes=sstv_passes)
 
     cur = dict(job) if job else None
     if cur is not None:
@@ -627,12 +666,13 @@ async def scheduler_loop() -> None:
 
 
 def timeline(hours: float = 48.0, now: float | None = None,
-             passes: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+             passes: list[dict[str, Any]] | None = None,
+             sstv_passes: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Segmentos para a UI, com estado running/done/preempted quando possível."""
     cfg = store.load_config()
     data = load_schedule()
     t = now if now is not None else time.time()
-    segs = plan(t, cfg, data["entries"], passes or [], data["skips"], horizon_h=hours)
+    segs = plan(t, cfg, data["entries"], passes or [], data["skips"], horizon_h=hours, sstv_passes=sstv_passes)
     out: list[dict[str, Any]] = []
     running_id = job.get("seg_id") if job else None
     paused_id = (job.get("paused") or {}).get("seg_id") if job else None
@@ -658,6 +698,7 @@ def agenda_status() -> dict[str, Any]:
         "log": list(agenda_log),
         "sat_auto": bool(cfg.get("sat_auto")),
         "sonde_auto": bool(cfg.get("sonde_auto")),
+        "sstv_auto": bool(cfg.get("sstv_auto")),
         "sat_min_el": cfg.get("sat_min_el", 20),
         "sonde_windows": cfg.get("sonde_windows", []),
     }

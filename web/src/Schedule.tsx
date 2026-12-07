@@ -27,6 +27,7 @@ const DAY_LABELS = [
 
 const KIND_LABEL: Record<string, string> = {
   sat: markApi('satélite'),
+  sstv: markApi('SSTV'),
   sonde: markApi('radiossonda'),
   once: markApi('única'),
   daily: markApi('diária'),
@@ -58,6 +59,7 @@ const emptyForm = () => ({
 
 function kindClass(kind: string): string {
   if (kind === 'sat') return 'sched-kind-sat'
+  if (kind === 'sstv') return 'sched-kind-sstv'
   if (kind === 'sonde') return 'sched-kind-sonde'
   if (kind === 'audio') return 'sched-kind-audio'
   if (kind === 'once') return 'sched-kind-once'
@@ -284,6 +286,7 @@ export function Schedule({ visible, flash }: Props) {
         </div>
         <div className="sched-legend">
           <span className="sched-kind-sat">{t('satélite')}</span>
+          <span className="sched-kind-sstv">{t('SSTV')}</span>
           <span className="sched-kind-sonde">{t('radiossonda')}</span>
           <span className="sched-kind-once">{t('única')}</span>
           <span className="sched-kind-recur">{t('recorrente')}</span>

@@ -23,6 +23,7 @@ import { Aprs } from './Aprs'
 import { Sondes } from './Sondes'
 import { Ism } from './Ism'
 import { Sats } from './Sats'
+import { Sstv } from './Sstv'
 import { Health } from './Health'
 import { Schedule } from './Schedule'
 import { AlertsBell, AlertsConfig } from './AlertsBell'
@@ -72,6 +73,7 @@ const DECOD: { id: string; label: string; modes: string[] }[] = [
   { id: 'sondas', label: markApi('Radiossondas'), modes: ['sonde'] },
   { id: 'ism', label: markApi('Sensores 433'), modes: ['ism'] },
   { id: 'satelites', label: markApi('Satélites'), modes: ['sat'] },
+  { id: 'sstv', label: markApi('SSTV (ISS)'), modes: ['sstv'] },
 ]
 const DECOD_MODES = DECOD.flatMap((d) => d.modes)
 const tabFromHash = () => {
@@ -93,6 +95,7 @@ const MODE_NAME: Record<string, string> = {
   aprs: markApi('APRS'),
   sonde: markApi('Radiossondas'),
   sat: markApi('Satélite Meteor'),
+  sstv: markApi('SSTV da ISS'),
   idle: markApi('Dongle livre'),
 }
 
@@ -1034,6 +1037,18 @@ export default function App() {
           run={(mode, o) => runMode(mode, undefined, o.gain, undefined, { sat: o.sat, duration: o.duration })}
           flash={flash}
           goto={goto}
+        />
+      </div>
+
+      <div className="tab-body tab-dec" hidden={tab !== 'sstv'}>
+        <Sstv
+          status={status}
+          busy={busy}
+          visible={tab === 'sstv'}
+          run={(mode, o) => runMode(mode, o.freq, o.gain, undefined, { sat: o.sat, duration: o.duration })}
+          listen={() => audio.start()}
+          listening={audio.playing}
+          flash={flash}
         />
       </div>
 

@@ -124,6 +124,14 @@ Para obter imagens, use antena externa com céu aberto. Um dipolo em V típico p
 
 ![Agenda de passagens de satélite](docs/img/satelites-pt.png)
 
+#### SSTV da ISS (eventos ARISS)
+
+Nos eventos da ARISS, a Estação Espacial Internacional transmite imagens SSTV em FM. Desde 2026 elas saem em 437,550 MHz, no modo Robot 36, com 36 s no ar e 2 min de pausa. A subaba **SSTV (ISS)** lê sozinha a programação publicada em [ariss.org](https://www.ariss.org/upcoming-sstv-events.html) (a página é relida a cada 6 h), calcula as passagens que caem dentro de cada evento e, com a captura automática ligada (padrão), grava as que passam da elevação mínima. Nessas horas o SSTV tem prioridade sobre o Meteor. Frequência, modo e satélite vêm de cada anúncio, então eventos de outros satélites, como o RS-38S, também funcionam. Se a ARISS anunciar em outro lugar, dá para cadastrar o evento à mão.
+
+O decodificador é o [slowrx.rs](https://github.com/jasonherald/slowrx.rs), que reconhece o modo pelo cabeçalho VIS (Robot, PD, Scottie e Martin). Durante a recepção o painel mostra o modo detectado e o progresso da imagem, que aparece pronta assim que termina (o decodificador junta a imagem inteira para corrigir a inclinação), e o botão **Ouvir** toca o áudio ao vivo. Se a passagem acaba no meio de uma imagem, a parte recebida é guardada. Cada passagem fica numa pasta com o áudio gravado, que pode ser decodificado de novo em **Reprocessar**. O Doppler de até ±10 kHz em 437 MHz é absorvido por um filtro de FM largo.
+
+A antena precisa servir para 70 cm. O dipolo em V de 53 cm é para 137 MHz e, em 437 MHz, costuma dar imagem só nas passagens altas. Use uma antena de 70 cm (Yagi, QFH ou um dipolo com braços de cerca de 16 cm).
+
 ### Registro de aeronaves
 
 Toda aeronave recebida é registrada em um banco SQLite, inclusive as que não transmitem posição. Cada passagem gera uma linha, com horário, duração, voo, matrícula, tipo, altitude e distância máximas, intensidade do sinal e trilha. O registro pode ser filtrado por período e por texto, exportado em CSV e consultado no mapa. Um histórico de eventos da estação registra as trocas de modo, o que permite saber em que períodos o ADS-B esteve desligado.
@@ -266,6 +274,7 @@ O painel se conecta à internet apenas para obter informações que não podem s
 | Finalidade | Serviço | Dado enviado |
 |---|---|---|
 | Órbitas dos satélites | CelesTrak | número do satélite (uma vez por dia) |
+| Programação SSTV | ARISS (ariss.org) | nada além da leitura da página (a cada 6 h) |
 | Fundo do mapa | Esri (ou outro provedor), pela máquina do Urutau | z/x/y do bloco, uma vez por bloco (cache em `/data/tiles`); o navegador só fala com `/api/tiles` |
 | Mapa offline (opcional) | arquivo PMTiles local em `/data/maps/` | nenhum |
 | Matrícula e tipo das aeronaves | banco de dados distribuído com o tar1090 | prefixo do código da aeronave |
@@ -286,7 +295,7 @@ Fontes e demais recursos do painel são distribuídos com o próprio software. A
 ```
 receptor USB ─► ultrafeeder (readsb, tar1090, graphs1090) ─► ADS-B
              └► API (FastAPI) ─ rtl_fm, rtl_power, AIS-catcher, acarsdec, dumpvdl2,
-                                rtl_433, multimon-ng, redsea, SatDump, radiosonde_auto_rx
+                                rtl_433, multimon-ng, redsea, SatDump, slowrx.rs, radiosonde_auto_rx
                    │
                    └─► painel web (React + Vite, servido por nginx) em :3090
 ```
@@ -306,7 +315,7 @@ A recepção de sinais transmitidos abertamente (ADS-B, AIS, FM, APRS, radiosson
 
 ## Créditos
 
-O Urutau integra o trabalho de diversos projetos de código aberto: [docker-adsb-ultrafeeder](https://github.com/sdr-enthusiasts/docker-adsb-ultrafeeder) (readsb, tar1090 e graphs1090), [AIS-catcher](https://github.com/jvde-github/AIS-catcher), [acarsdec](https://github.com/TLeconte/acarsdec), [dumpvdl2](https://github.com/szpajder/dumpvdl2) e [libacars](https://github.com/szpajder/libacars), [rtl_433](https://github.com/merbanan/rtl_433), [multimon-ng](https://github.com/EliasOenal/multimon-ng), [redsea](https://github.com/windytan/redsea), [SatDump](https://github.com/SatDump/SatDump), [radiosonde_auto_rx](https://github.com/projecthorus/radiosonde_auto_rx), [Skyfield](https://rhodesmill.org/skyfield/) e [osmocom rtl-sdr](https://osmocom.org/projects/rtl-sdr).
+O Urutau integra o trabalho de diversos projetos de código aberto: [docker-adsb-ultrafeeder](https://github.com/sdr-enthusiasts/docker-adsb-ultrafeeder) (readsb, tar1090 e graphs1090), [AIS-catcher](https://github.com/jvde-github/AIS-catcher), [acarsdec](https://github.com/TLeconte/acarsdec), [dumpvdl2](https://github.com/szpajder/dumpvdl2) e [libacars](https://github.com/szpajder/libacars), [rtl_433](https://github.com/merbanan/rtl_433), [multimon-ng](https://github.com/EliasOenal/multimon-ng), [redsea](https://github.com/windytan/redsea), [SatDump](https://github.com/SatDump/SatDump), [slowrx.rs](https://github.com/jasonherald/slowrx.rs), [radiosonde_auto_rx](https://github.com/projecthorus/radiosonde_auto_rx), [Skyfield](https://rhodesmill.org/skyfield/) e [osmocom rtl-sdr](https://osmocom.org/projects/rtl-sdr).
 
 ## Como citar
 

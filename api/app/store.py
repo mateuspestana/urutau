@@ -74,6 +74,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # SatDump: pasta "MSU-MR (Filled)" com linhas perdidas interpoladas; projeção regional (satdump_cfg.py)
     "sat_fill_missing": True,
     "sat_project": True,
+    # SSTV da ISS: eventos da ARISS raspados de ariss.org (sstv_events.py) + eventos manuais
+    # [{title, start, end (epoch ou ISO UTC), freq_mhz, mode?, norad?}]; a agenda grava as passagens boas
+    "sstv_auto": True,
+    "sstv_min_el": 15.0,
+    "sstv_gain": 40.0,
+    "sstv_min_clear_s": 60.0,
+    "sstv_manual_events": [],
     "rec_max_gb": 2.0,  # gravações em /data/rec; apaga as mais antigas ao estourar
     "tiles_max_mb": 512.0,  # cache de blocos de mapa em /data/tiles; descarte do mais antigo
     # dois dongles: vazios = comportamento de um só; o .env (URUTAU_*_SERIAL) é o padrão

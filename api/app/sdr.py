@@ -13,8 +13,10 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import shlex
 import signal
 import time
+import wave
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -24,10 +26,10 @@ import httpx
 
 from . import datalink, decoders
 
-MODES = ("idle", "adsb", "fm", "airband", "spectrum", "acars", "vdl2", "ais", "ism", "aprs", "sonde", "sat")
+MODES = ("idle", "adsb", "fm", "airband", "spectrum", "acars", "vdl2", "ais", "ism", "aprs", "sonde", "sat", "sstv")
 DATALINK = ("acars", "vdl2")
 # modos em que a API (ou a sonda) segura o USB: o ultrafeeder tem de ficar parado (exceto dual)
-HOLDS_DONGLE = ("fm", "airband", "spectrum", "acars", "vdl2", "ais", "ism", "aprs", "sonde", "sat")
+HOLDS_DONGLE = ("fm", "airband", "spectrum", "acars", "vdl2", "ais", "ism", "aprs", "sonde", "sat", "sstv")
 
 SONDE_IMAGE = "ghcr.io/projecthorus/radiosonde_auto_rx:latest"
 SONDE_NAME = os.environ.get("SONDE_CONTAINER", "urutau-radiosonde")
@@ -330,6 +332,79 @@ async def start_fm(freq_mhz: float, gain: float, am: bool = False) -> None:
     for p, sink in ((rtl, decoders.log["rds"]), (sox, decoders.log["rds"]), (rds, decoders.log["rds"])):
         asyncio.create_task(_pump_log(p, sink))
     asyncio.create_task(_watch_exit(rtl, "rtl_fm", decoders.log["rds"]))
+
+
+# ---------- SSTV ----------
+
+SSTV_RATE = 12000
+
+
+def sstv_rx_script(freq_mhz: float, gain: float, dur: int) -> str:
+    """rtl_fm (NBFM largo: o Doppler de ±10 kHz em 437 MHz vira DC, que o -E dc tira) → sox (300–3000 Hz,
+    12 kHz). O `timeout` encerra no fim da passagem; o sox sai com 0 no fim do áudio."""
+    rtl = ["rtl_fm", *device_args("rtl_fm"), "-M", "fm", "-s", "48k", "-E", "dc", "-g", str(gain),
+           "-f", f"{freq_mhz}M", "-"]
+    sox = ["sox", "-t", "raw", "-r", "48000", "-e", "signed", "-b", "16", "-c", "1", "-",
+           "-t", "raw", "-r", str(SSTV_RATE), "-e", "signed", "-b", "16", "-c", "1", "-",
+           "highpass", "300", "lowpass", "3000"]
+    return (f"timeout {int(dur)} {' '.join(shlex.quote(x) for x in rtl)} | "
+            f"{' '.join(shlex.quote(x) for x in sox)}")
+
+
+async def start_sstv(freq_mhz: float, gain: float, out: Any, dur: int, on_line: Callable[[str], Any],
+                     params: dict[str, Any], after_ok: Callable[[], Awaitable[None]] | None = None) -> None:
+    """Áudio do rádio → decodificador `urutau-sstv` + `audio.wav` na pasta da captura + player ao vivo.
+    O processo vigiado é o decodificador: ele só sai depois de salvar a imagem incompleta do fim do áudio."""
+    await _release_for("sstv")
+    sink = decoders.log["sstv"]
+    sink.clear()
+    rx = await _spawn("sh", "-c", sstv_rx_script(freq_mhz, gain, dur))
+    dec = await _spawn("urutau-sstv", "--rate", str(SSTV_RATE), "--out", str(out),
+                       stdin=asyncio.subprocess.PIPE)
+    state.proc = dec
+    _begin("sstv", params | {"freq_mhz": freq_mhz, "gain": gain, "sample_rate": SSTV_RATE,
+                             "until": time.time() + dur})
+
+    async def split() -> None:
+        assert rx.stdout
+        wav = wave.open(str(out / "audio.wav"), "wb")
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(SSTV_RATE)
+        try:
+            while True:
+                chunk = await rx.stdout.read(4096)
+                if not chunk:
+                    break
+                wav.writeframesraw(chunk)
+                _fanout_audio(chunk)
+                if dec.stdin and not dec.stdin.is_closing():
+                    try:
+                        dec.stdin.write(chunk)
+                        await asyncio.wait_for(dec.stdin.drain(), timeout=5)
+                    except Exception:
+                        pass
+        finally:
+            wav.close()
+            if dec.stdin:
+                dec.stdin.close()
+
+    async def events() -> None:
+        assert dec.stdout
+        while True:
+            line = await dec.stdout.readline()
+            if not line:
+                break
+            try:
+                on_line(line.decode(errors="replace"))
+            except Exception as e:
+                sink.append(f"api: {e}")
+
+    asyncio.create_task(split())
+    asyncio.create_task(events())
+    asyncio.create_task(_pump_log(rx, sink))
+    asyncio.create_task(_pump_log(dec, sink))
+    asyncio.create_task(_watch_exit(dec, "urutau-sstv", sink, ok_exit=True, after_ok=after_ok))
 
 
 # ---------- decodificadores de linha (um JSON/linha por mensagem) ----------

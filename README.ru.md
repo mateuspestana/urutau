@@ -122,6 +122,14 @@ APRS — сеть радиолюбителей для передачи коор�
 
 ![Расписание пролётов спутников](docs/img/satelites-en.png)
 
+#### SSTV с МКС (события ARISS)
+
+Во время событий ARISS Международная космическая станция передаёт изображения SSTV в FM. С 2026 года передача идёт на 437,550 МГц в режиме Robot 36: 36 с передачи, 2 мин паузы. Подвкладка **SSTV (МКС)** сама читает расписание с [ariss.org](https://www.ariss.org/upcoming-sstv-events.html) (страница перечитывается каждые 6 ч), рассчитывает пролёты внутри каждого события и при включённом автоматическом приёме (по умолчанию) записывает те, что выше минимальной элевации. В это время SSTV имеет приоритет над «Метеором». Частота, режим и спутник берутся из каждого объявления, поэтому работают и события других спутников, например RS-38S. Если ARISS объявит событие в другом месте, его можно добавить вручную.
+
+Декодер — [slowrx.rs](https://github.com/jasonherald/slowrx.rs), он определяет режим по заголовку VIS (Robot, PD, Scottie и Martin). Во время приёма панель показывает определённый режим и ход приёма изображения; оно появляется сразу по окончании (декодер собирает изображение целиком, чтобы исправить наклон), а кнопка **Слушать** воспроизводит звук в реальном времени. Если пролёт заканчивается посреди изображения, принятая часть сохраняется. Для каждого пролёта создаётся папка с записанным звуком, который можно декодировать заново кнопкой **Обработать заново**. Доплеровский сдвиг до ±10 кГц на 437 МГц поглощается широким FM-фильтром.
+
+Антенна должна подходить для диапазона 70 см. V-диполь 53 см рассчитан на 137 МГц и на 437 МГц обычно даёт изображение только на высоких пролётах. Используйте антенну на 70 см (Яги, QFH или диполь с плечами около 16 см).
+
 ### Журнал воздушных судов
 
 Каждый принятый борт записывается в базу SQLite, включая те, что не передают координаты. На каждый пролёт создаётся строка со временем, длительностью, рейсом, регистрацией, типом, максимальными высотой и дальностью, уровнем сигнала и треком. Журнал можно фильтровать по периоду и тексту, экспортировать в CSV и просматривать на карте. История событий станции фиксирует смену режимов, поэтому видно, в какие периоды ADS-B был выключен.
@@ -264,6 +272,7 @@ URUTAU_LAT=-15.799 URUTAU_LON=-47.864 URUTAU_LANG=ru ./install.sh -y
 | Назначение | Сервис | Что передаётся |
 |---|---|---|
 | Орбиты спутников | CelesTrak | номер спутника (раз в сутки) |
+| Расписание SSTV | ARISS (ariss.org) | ничего, кроме чтения страницы (раз в 6 ч) |
 | Подложка карты | Esri (или другой провайдер), через машину Urutau | z/x/y тайла, один раз на тайл (кэш в `/data/tiles`); браузер обращается только к `/api/tiles` |
 | Офлайн-карта (по желанию) | локальный файл PMTiles в `/data/maps/` | ничего |
 | Регистрация и тип бортов | база данных из комплекта tar1090 | префикс кода борта |
@@ -284,7 +293,7 @@ pmtiles extract https://build.protomaps.com/<ГГГГММДД>.pmtiles region.pm
 ```
 USB-приёмник ─► ultrafeeder (readsb, tar1090, graphs1090) ─► ADS-B
              └► API (FastAPI) ─ rtl_fm, rtl_power, AIS-catcher, acarsdec, dumpvdl2,
-                                rtl_433, multimon-ng, redsea, SatDump, radiosonde_auto_rx
+                                rtl_433, multimon-ng, redsea, SatDump, slowrx.rs, radiosonde_auto_rx
                    │
                    └─► веб-панель (React + Vite, отдаётся nginx) на :3090
 ```
@@ -304,7 +313,7 @@ USB-приёмник ─► ultrafeeder (readsb, tar1090, graphs1090) ─► ADS
 
 ## Благодарности
 
-Urutau опирается на работу многих проектов с открытым исходным кодом: [docker-adsb-ultrafeeder](https://github.com/sdr-enthusiasts/docker-adsb-ultrafeeder) (readsb, tar1090 и graphs1090), [AIS-catcher](https://github.com/jvde-github/AIS-catcher), [acarsdec](https://github.com/TLeconte/acarsdec), [dumpvdl2](https://github.com/szpajder/dumpvdl2) и [libacars](https://github.com/szpajder/libacars), [rtl_433](https://github.com/merbanan/rtl_433), [multimon-ng](https://github.com/EliasOenal/multimon-ng), [redsea](https://github.com/windytan/redsea), [SatDump](https://github.com/SatDump/SatDump), [radiosonde_auto_rx](https://github.com/projecthorus/radiosonde_auto_rx), [Skyfield](https://rhodesmill.org/skyfield/) и [osmocom rtl-sdr](https://osmocom.org/projects/rtl-sdr).
+Urutau опирается на работу многих проектов с открытым исходным кодом: [docker-adsb-ultrafeeder](https://github.com/sdr-enthusiasts/docker-adsb-ultrafeeder) (readsb, tar1090 и graphs1090), [AIS-catcher](https://github.com/jvde-github/AIS-catcher), [acarsdec](https://github.com/TLeconte/acarsdec), [dumpvdl2](https://github.com/szpajder/dumpvdl2) и [libacars](https://github.com/szpajder/libacars), [rtl_433](https://github.com/merbanan/rtl_433), [multimon-ng](https://github.com/EliasOenal/multimon-ng), [redsea](https://github.com/windytan/redsea), [SatDump](https://github.com/SatDump/SatDump), [slowrx.rs](https://github.com/jasonherald/slowrx.rs), [radiosonde_auto_rx](https://github.com/projecthorus/radiosonde_auto_rx), [Skyfield](https://rhodesmill.org/skyfield/) и [osmocom rtl-sdr](https://osmocom.org/projects/rtl-sdr).
 
 ## Как цитировать
 

@@ -50,6 +50,11 @@ export type StationConfig = {
   sat_min_clear_s?: number
   sat_fill_missing?: boolean
   sat_project?: boolean
+  sstv_auto?: boolean
+  sstv_min_el?: number
+  sstv_gain?: number
+  sstv_min_clear_s?: number
+  sstv_manual_events?: SstvManualEvent[]
   rec_max_gb?: number
   tiles_max_mb?: number
   adsb_serial?: string
@@ -385,6 +390,7 @@ export type Agenda = {
   log: { ts: number; kind: string; detail: string }[]
   sat_auto: boolean
   sonde_auto: boolean
+  sstv_auto?: boolean
   sat_min_el: number
   sonde_windows: string[]
   tle_fetched: number | null
@@ -473,6 +479,101 @@ export type SatLive = {
   elapsed: number
   pipeline?: string
   dir?: string
+}
+
+export type SstvManualEvent = {
+  title?: string
+  start: number | string
+  end: number | string
+  freq_mhz: number
+  mode?: string | null
+  norad?: number | null
+}
+
+export type SstvEvent = {
+  id: string
+  source: 'ariss' | 'manual'
+  series: number | null
+  title: string
+  posted: string | null
+  start: number | null
+  end: number | null
+  freq_mhz: number | null
+  mode: string | null
+  norad: number
+  sat_name: string
+  status: 'confirmed' | 'tentative'
+  text: string
+}
+
+export type SstvPass = {
+  id: string
+  kind: 'sstv'
+  norad: number
+  name: string
+  freq: number
+  sstv_mode: string | null
+  event_id: string
+  event_title: string
+  aos: number
+  tca: number
+  los: number
+  max_el: number
+  aos_az: number
+  los_az: number
+  clear_s: number
+  clear_max_el: number
+  blocked: boolean
+}
+
+export type SstvImage = { file: string; mode?: string; width?: number; height?: number; partial?: boolean; lines?: number }
+
+export type SstvLive = {
+  dir: string
+  sat_name: string
+  freq_mhz: number
+  started_at: number
+  until: number
+  event_title?: string | null
+  expected_mode?: string | null
+  mode: string | null
+  lines: number | null
+  /** duração do áudio de uma imagem no modo detectado */
+  seconds: number | null
+  vis_at?: number
+  receiving: boolean
+  vis_count: number
+  images: SstvImage[]
+  finalized: boolean
+  verdict?: string
+}
+
+export type SstvEventsResponse = {
+  events: SstvEvent[]
+  fetched: number | null
+  error: string | null
+  url: string
+  passes: SstvPass[]
+  live: SstvLive | null
+  log: string[]
+  config: Pick<StationConfig, 'sstv_auto' | 'sstv_min_el' | 'sstv_gain' | 'sstv_min_clear_s' | 'sstv_manual_events'>
+}
+
+export type SstvCapture = {
+  dir: string
+  sat_name?: string
+  freq_mhz?: number
+  start?: number
+  end?: number
+  duration?: number
+  event_title?: string | null
+  max_el?: number | null
+  verdict?: string
+  images: string[]
+  image_count: number
+  bytes: number
+  has_audio: boolean
+  running: boolean
 }
 
 export type SatCapture = {
@@ -633,7 +734,14 @@ export const api = {
     }),
   authLogout: () => j<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
   status: () => j<StationStatus>('/api/status'),
-  setMode: (body: { mode: string; freq_mhz?: number; gain?: number; freqs?: number[]; sat?: string; duration?: number }) =>
+  setMode: (body: {
+    mode: string
+    freq_mhz?: number
+    gain?: number
+    freqs?: number[]
+    sat?: string
+    duration?: number
+  }) =>
     j<{ ok: boolean; status: StationStatus; error?: string }>('/api/mode', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -695,6 +803,15 @@ export const api = {
   satPruneEmpty: () => j<{ ok: boolean; removed: number }>('/api/sat/captures/prune-empty', { method: 'POST' }),
   satThumbUrl: (rel: string, w = 480) => `/api/sat/thumb/${rel.split('/').map(encodeURIComponent).join('/')}?w=${w}`,
   satFileUrl: (rel: string) => `/api/sat/file/${rel.split('/').map(encodeURIComponent).join('/')}`,
+  sstvEvents: (refresh = false) => j<SstvEventsResponse>(`/api/sstv/events${refresh ? '?refresh=true' : ''}`),
+  sstvCaptures: () => j<SstvCapture[]>('/api/sstv/captures'),
+  sstvDeleteCapture: (dir: string) =>
+    j<{ ok: boolean }>(`/api/sstv/captures/${encodeURIComponent(dir)}`, { method: 'DELETE' }),
+  sstvReprocess: (dir: string) =>
+    j<{ ok: boolean; images: number }>(`/api/sstv/captures/${encodeURIComponent(dir)}/reprocess`, { method: 'POST' }),
+  sstvZipUrl: (dir: string) => `/api/sstv/captures/${encodeURIComponent(dir)}/zip`,
+  sstvThumbUrl: (rel: string, w = 480) => `/api/sstv/thumb/${rel.split('/').map(encodeURIComponent).join('/')}?w=${w}`,
+  sstvFileUrl: (rel: string) => `/api/sstv/file/${rel.split('/').map(encodeURIComponent).join('/')}`,
   trail: (hex: string) => j<{ sighting_id: number | null; points: TrailPt[] }>(`/api/adsb/trail/${hex}`),
   diagnostics: () => j<Diagnostics>('/api/diagnostics'),
   diagnosticsNoise: (body: { antenna_label?: string; gain?: number }) =>

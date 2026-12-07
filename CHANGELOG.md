@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.10.0] - 2026-12-07
+
+### Adicionado
+
+- **SSTV da ISS.** Nova subaba **SSTV (ISS)** em Decodificadores. A API lê a programação de eventos SSTV publicada em [ariss.org](https://www.ariss.org/upcoming-sstv-events.html) (cache de 6 h em `/data/sstv_events.json`), junta os avisos da mesma série e separa os confirmados dos que ainda estão a confirmar. Frequência, modo e satélite vêm de cada anúncio: hoje 437,550 MHz em Robot 36, e o RS-38S (NORAD 57189) também funciona. Também é possível cadastrar eventos à mão (`sstv_manual_events`).
+- Agenda: as passagens do satélite durante cada evento confirmado, acima da elevação mínima (`sstv_min_el`, 15°) e com céu livre suficiente pelos obstáculos cadastrados (`sstv_min_clear_s`, 60 s), viram capturas automáticas (`sstv_auto`, ligada por padrão). O SSTV tem prioridade sobre o Meteor e pausa uma captura em curso, que é retomada depois.
+- Captura: `rtl_fm` em FM largo (o Doppler de ±10 kHz em 437 MHz vira DC e sai no `-E dc`) → `sox` a 12 kHz → decodificador `urutau-sstv`, escrito em Rust sobre o crate [slowrx](https://github.com/jasonherald/slowrx.rs), que reconhece o modo pelo cabeçalho VIS (Robot, PD, Scottie e Martin). O painel mostra o modo detectado e o progresso da imagem (o decodificador junta a imagem inteira antes de montá-la, para corrigir a inclinação), e o botão **Ouvir** toca o áudio. Se a passagem acaba no meio de uma imagem, a parte recebida é guardada, com o resto em preto.
+- Galeria SSTV em `/data/sstv`, com o áudio gravado (WAV), ZIP, **Reprocessar** (decodifica o WAV de novo com o `slowrx-cli`) e Apagar. Endpoints `GET /api/sstv/events`, `/api/sstv/captures`, `/api/sstv/file/…`, `/api/sstv/thumb/…`, `/api/sstv/captures/{dir}/zip`, `POST …/reprocess` e `DELETE /api/sstv/captures/{dir}`.
+- Visão geral mostra a próxima passagem SSTV quando há evento; a Agenda ganhou a cor do SSTV.
+
+### Alterado
+
+- Prioridades da agenda: única 0, **SSTV 1**, satélite 2, radiossonda 3, recorrente 4.
+- A ISS na lista de passagens agora indica 437,550 MHz e aponta para a aba SSTV.
+
 ## [0.9.0] - 2026-12-06
 
 ### Adicionado

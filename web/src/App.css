@@ -2611,6 +2611,13 @@ fieldset {
 .sched-bar.sched-kind-sat {
   background: var(--accent);
 }
+.sched-bar.sched-kind-sstv {
+  background: var(--accent-text);
+  color: #fff;
+}
+.sched-legend .sched-kind-sstv::before {
+  background: var(--accent-text);
+}
 .sched-bar.sched-kind-sonde {
   background: var(--info);
   color: #fff;
@@ -2957,4 +2964,41 @@ fieldset {
 .tower-panel > .hint {
   padding: 12px;
   font-family: var(--font-text);
+}
+
+/* SSTV: recepção ao vivo com a imagem montando linha a linha */
+.sstv-live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+  gap: 16px;
+  align-items: start;
+  margin-top: 8px;
+}
+.sstv-preview {
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border: 1px solid var(--line, #ccc);
+  background: #000;
+}
+.sstv-progress {
+  height: 6px;
+  margin: 6px 0 10px;
+  background: var(--line, #ddd);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.sstv-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent, #c60);
+  transition: width 0.4s linear;
+}
+.sstv-manual {
+  margin-top: 12px;
+}
+@media (max-width: 720px) {
+  .sstv-live {
+    grid-template-columns: 1fr;
+  }
 }
