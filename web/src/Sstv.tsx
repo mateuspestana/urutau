@@ -93,6 +93,8 @@ export function Sstv({ status, busy, visible, run, listen, listening, flash }: P
   const [auto, setAuto] = useState(true)
   const [gain, setGain] = useState(40)
   const [minEl, setMinEl] = useState(15)
+  const [listMinEl, setListMinEl] = useState(5)
+  const [saved, setSaved] = useState({ gain: 40, minEl: 15, minClear: 60, listMinEl: 5 })
   const [minClear, setMinClear] = useState(60)
   const [manual, setManual] = useState<SstvManualEvent[]>([])
   const [showPast, setShowPast] = useState(false)
@@ -112,6 +114,13 @@ export function Sstv({ status, busy, visible, run, listen, listening, flash }: P
     if (c.sstv_gain != null) setGain(c.sstv_gain)
     if (c.sstv_min_el != null) setMinEl(c.sstv_min_el)
     if (c.sstv_min_clear_s != null) setMinClear(c.sstv_min_clear_s)
+    if (c.sstv_list_min_el != null) setListMinEl(c.sstv_list_min_el)
+    setSaved({
+      gain: c.sstv_gain ?? 40,
+      minEl: c.sstv_min_el ?? 15,
+      minClear: c.sstv_min_clear_s ?? 60,
+      listMinEl: c.sstv_list_min_el ?? 5,
+    })
     if (c.sstv_manual_events) setManual(c.sstv_manual_events)
   })
 
@@ -144,13 +153,21 @@ export function Sstv({ status, busy, visible, run, listen, listening, flash }: P
       .sort((a, b) => order[a.st] - order[b.st] || (a.e.start || 0) - (b.e.start || 0))
   }, [data, now, showPast])
   const pastCount = (data?.events || []).filter((e) => eventState(e, now) === 'past').length
-  const passes = data?.passes || []
+  const passes = (data?.passes || []).filter((p) => p.max_el >= saved.listMinEl)
+  const settingsDirty = gain !== saved.gain || minEl !== saved.minEl || minClear !== saved.minClear
+  const listDirty = listMinEl !== saved.listMinEl
   const live = data?.live
 
   const save = async (patch: Parameters<typeof api.saveConfig>[0], msg: string) => {
     if (!canControl) return
     try {
       await api.saveConfig(patch)
+      setSaved((v) => ({
+        gain: patch.sstv_gain ?? v.gain,
+        minEl: patch.sstv_min_el ?? v.minEl,
+        minClear: patch.sstv_min_clear_s ?? v.minClear,
+        listMinEl: patch.sstv_list_min_el ?? v.listMinEl,
+      }))
       flash(msg)
       load(true)
     } catch (e) {
@@ -160,6 +177,14 @@ export function Sstv({ status, busy, visible, run, listen, listening, flash }: P
 
   const saveSettings = () =>
     save({ sstv_auto: auto, sstv_gain: gain, sstv_min_el: minEl, sstv_min_clear_s: minClear }, t('Configuração do SSTV salva'))
+
+  const saveListMin = () => {
+    if (!(listMinEl >= 5 && listMinEl <= 90)) {
+      flash(t('A elevação precisa estar entre {a}° e 90°', { a: 5 }))
+      return
+    }
+    void save({ sstv_list_min_el: listMinEl }, t('Lista mostra passagens acima de {e}°', { e: listMinEl }))
+  }
 
   const toggleAuto = (on: boolean) => {
     setAuto(on)
@@ -258,6 +283,7 @@ export function Sstv({ status, busy, visible, run, listen, listening, flash }: P
           <button type="button" disabled={!canControl} onClick={saveSettings}>
             {t('Salvar')}
           </button>
+          {settingsDirty ? <span className="muted">{t('alterado, não salvo')}</span> : null}
         </div>
         <div className="row">
           <label className="check">
@@ -419,7 +445,17 @@ export function Sstv({ status, busy, visible, run, listen, listening, flash }: P
       <section className="panel">
         <div className="panel-head">
           <h2>{t('Passagens durante os eventos')}</h2>
-          <p>{t('Próximos 10 dias · acima de 5° do horizonte')}</p>
+          <p>{t('Próximos 10 dias · elevação máxima acima de {e}°', { e: saved.listMinEl })}</p>
+        </div>
+        <div className="dec-form">
+          <label>
+            {t('Mostrar passagens acima de (°)')}
+            <NumField value={listMinEl} digits={0} onChange={setListMinEl} />
+          </label>
+          <button type="button" disabled={!canControl} onClick={saveListMin}>
+            {t('Salvar')}
+          </button>
+          {listDirty ? <span className="muted">{t('alterado, não salvo')}</span> : null}
         </div>
         <div className="table-wrap">
           <table>

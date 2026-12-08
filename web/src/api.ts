@@ -44,6 +44,7 @@ export type StationConfig = {
   sonde_windows?: string[]
   sat_auto?: boolean
   sat_min_el?: number
+  sat_list_min_el?: number
   sat_gain?: number
   sat_pipeline?: 'auto' | '72k' | '80k'
   sat_horizon_mask?: HorizonSector[]
@@ -52,6 +53,7 @@ export type StationConfig = {
   sat_project?: boolean
   sstv_auto?: boolean
   sstv_min_el?: number
+  sstv_list_min_el?: number
   sstv_gain?: number
   sstv_min_clear_s?: number
   sstv_manual_events?: SstvManualEvent[]
@@ -556,7 +558,7 @@ export type SstvEventsResponse = {
   passes: SstvPass[]
   live: SstvLive | null
   log: string[]
-  config: Pick<StationConfig, 'sstv_auto' | 'sstv_min_el' | 'sstv_gain' | 'sstv_min_clear_s' | 'sstv_manual_events'>
+  config: Pick<StationConfig, 'sstv_auto' | 'sstv_min_el' | 'sstv_list_min_el' | 'sstv_gain' | 'sstv_min_clear_s' | 'sstv_manual_events'>
 }
 
 export type SstvCapture = {

@@ -151,6 +151,9 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
   const [now, setNow] = useState(() => Date.now() / 1000)
   const [gain, setGain] = useState(40)
   const [minEl, setMinEl] = useState(20)
+  const [listMinEl, setListMinEl] = useState(5)
+  // valores que estão gravados na config, para mostrar "não salvo" quando o campo diverge
+  const [saved, setSaved] = useState({ gain: 40, minEl: 20, listMinEl: 5 })
   const [pipeline, setPipeline] = useState<'auto' | '72k' | '80k'>('auto')
   const [maskText, setMaskText] = useState('')
   const [minClear, setMinClear] = useState(120)
@@ -170,6 +173,12 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
   useConfigOnce(status, (c) => {
     if (c.sat_gain != null) setGain(c.sat_gain)
     if (c.sat_min_el != null) setMinEl(c.sat_min_el)
+    if (c.sat_list_min_el != null) setListMinEl(c.sat_list_min_el)
+    setSaved({
+      gain: c.sat_gain ?? 40,
+      minEl: c.sat_min_el ?? 20,
+      listMinEl: c.sat_list_min_el ?? 5,
+    })
     if (c.sat_pipeline) setPipeline(c.sat_pipeline)
     if (c.sat_horizon_mask) setMaskText(maskToText(c.sat_horizon_mask))
     if (c.sat_min_clear_s != null) setMinClear(c.sat_min_clear_s)
@@ -208,7 +217,9 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
     }
   }, [visible, running, load])
 
-  const shown = passes.filter((p) => !onlyLrpt || p.kind === 'lrpt')
+  const shown = passes.filter((p) => (!onlyLrpt || p.kind === 'lrpt') && p.max_el >= saved.listMinEl)
+  const captureDirty = gain !== saved.gain || minEl !== saved.minEl
+  const listDirty = listMinEl !== saved.listMinEl
 
   const activePass = useMemo(() => {
     if (selId) {
@@ -272,6 +283,7 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
     if (!canControl) return
     try {
       await api.saveConfig({ sat_auto: on, sat_min_el: minEl, sat_gain: gain, sat_pipeline: pipeline })
+      setSaved((v) => ({ ...v, gain, minEl }))
       flash(on ? t('Captura automática ligada (≥ {e}°)', { e: minEl }) : t('Captura automática desligada'))
       load()
     } catch (e) {
@@ -284,7 +296,39 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
     setPipeline(p)
     try {
       await api.saveConfig({ sat_pipeline: p, sat_gain: gain, sat_min_el: minEl })
+      setSaved((v) => ({ ...v, gain, minEl }))
       flash(t('Pipeline LRPT: {p}', { p }))
+    } catch (e) {
+      flash(String(e))
+    }
+  }
+
+  const saveCapture = async () => {
+    if (!canControl) return
+    if (!(minEl >= 0 && minEl <= 90)) {
+      flash(t('A elevação precisa estar entre {a}° e 90°', { a: 0 }))
+      return
+    }
+    try {
+      await api.saveConfig({ sat_gain: gain, sat_min_el: minEl, sat_pipeline: pipeline })
+      setSaved((v) => ({ ...v, gain, minEl }))
+      flash(t('Captura salva: gravar passagens acima de {e}°', { e: minEl }))
+      load()
+    } catch (e) {
+      flash(String(e))
+    }
+  }
+
+  const saveListMin = async () => {
+    if (!canControl) return
+    if (!(listMinEl >= 5 && listMinEl <= 90)) {
+      flash(t('A elevação precisa estar entre {a}° e 90°', { a: 5 }))
+      return
+    }
+    try {
+      await api.saveConfig({ sat_list_min_el: listMinEl })
+      setSaved((v) => ({ ...v, listMinEl }))
+      flash(t('Lista mostra passagens acima de {e}°', { e: listMinEl }))
     } catch (e) {
       flash(String(e))
     }
@@ -401,6 +445,10 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
               <option value="80k">80k</option>
             </select>
           </label>
+          <button type="button" disabled={!canControl} onClick={saveCapture}>
+            {t('Salvar')}
+          </button>
+          {captureDirty ? <span className="muted">{t('alterado, não salvo')}</span> : null}
         </div>
         <div className="dec-form">
           <label>
@@ -508,7 +556,17 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
       <section className="panel">
         <div className="panel-head">
           <h2>{t('Próximas passagens')}</h2>
-          <p>{t('48 h · acima de 5° do horizonte')}</p>
+          <p>{t('48 h · elevação máxima acima de {e}°', { e: saved.listMinEl })}</p>
+        </div>
+        <div className="dec-form">
+          <label>
+            {t('Mostrar passagens acima de (°)')}
+            <NumField value={listMinEl} digits={0} onChange={setListMinEl} />
+          </label>
+          <button type="button" disabled={!canControl} onClick={saveListMin}>
+            {t('Salvar')}
+          </button>
+          {listDirty ? <span className="muted">{t('alterado, não salvo')}</span> : null}
         </div>
         <div className="sat-passes-layout">
           <div>

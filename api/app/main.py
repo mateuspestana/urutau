@@ -156,7 +156,8 @@ class ConfigIn(BaseModel):
     sonde_auto: bool | None = None
     sonde_windows: list[str] | None = None
     sat_auto: bool | None = None
-    sat_min_el: float | None = None
+    sat_min_el: float | None = Field(default=None, ge=0, le=90)
+    sat_list_min_el: float | None = Field(default=None, ge=5, le=90)
     sat_gain: float | None = None
     sat_pipeline: str | None = None
     sat_horizon_mask: list[dict[str, float]] | None = None
@@ -165,6 +166,7 @@ class ConfigIn(BaseModel):
     sat_min_clear_s: float | None = Field(default=None, ge=0, le=1800)
     sstv_auto: bool | None = None
     sstv_min_el: float | None = Field(default=None, ge=0, le=90)
+    sstv_list_min_el: float | None = Field(default=None, ge=5, le=90)
     sstv_gain: float | None = Field(default=None, ge=0, le=60)
     sstv_min_clear_s: float | None = Field(default=None, ge=0, le=1800)
     sstv_manual_events: list[SstvManualEventIn] | None = None
@@ -651,7 +653,7 @@ async def sstv_event_list(refresh: bool = False) -> dict[str, Any]:
         decoders.log["sstv"].append(f"api: passagens SSTV {e}")
     cfg = store.load_config()
     return data | {"passes": items, "live": sstv.live_status(), "log": list(decoders.log["sstv"]),
-                   "config": {k: cfg.get(k) for k in ("sstv_auto", "sstv_min_el", "sstv_gain",
+                   "config": {k: cfg.get(k) for k in ("sstv_auto", "sstv_min_el", "sstv_list_min_el", "sstv_gain",
                                                       "sstv_min_clear_s", "sstv_manual_events")}}
 
 

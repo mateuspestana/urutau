@@ -65,6 +65,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "tower_min_rssi": -30.0,
     "sat_auto": False,
     "sat_min_el": 20.0,
+    # só filtra a lista de passagens na tela (elev. máx); o cálculo de AOS/LOS segue a 5°
+    "sat_list_min_el": 5.0,
     "sat_gain": 40.0,
     "sat_pipeline": "auto",  # auto | 72k | 80k
     # máscara de horizonte: [{az_from, az_to, el}], céu tapado até `el` de az_from a az_to (horário);
@@ -78,6 +80,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # [{title, start, end (epoch ou ISO UTC), freq_mhz, mode?, norad?}]; a agenda grava as passagens boas
     "sstv_auto": True,
     "sstv_min_el": 15.0,
+    "sstv_list_min_el": 5.0,
     "sstv_gain": 40.0,
     "sstv_min_clear_s": 60.0,
     "sstv_manual_events": [],

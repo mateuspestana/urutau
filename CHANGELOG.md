@@ -2,6 +2,16 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.10.1] - 2026-12-08
+
+### Adicionado
+
+- Satélites e SSTV: campo **Mostrar passagens acima de (°)** com botão Salvar, que filtra a lista de passagens pela elevação máxima (`sat_list_min_el` e `sstv_list_min_el`, padrão 5°, mínimo 5°). O subtítulo da lista mostra o valor em uso. Só muda a lista; o que a agenda grava continua sendo decidido pela elevação mínima.
+
+### Corrigido
+
+- Satélites: a **elevação mínima** de gravação e o ganho agora têm botão **Salvar**. Antes só iam para a config quando a captura automática era ligada/desligada ou o pipeline trocado, e a mudança parecia não ficar salva. Satélites e SSTV mostram "alterado, não salvo" quando o campo difere do valor gravado.
+
 ## [0.10.0] - 2026-12-07
 
 ### Adicionado
