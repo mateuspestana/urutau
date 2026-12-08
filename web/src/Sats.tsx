@@ -1,13 +1,17 @@
 // Autor: Matheus C. Pestana
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from './api'
 import type { Agenda, HorizonSector, SatCapture, SatInfo, SatLive, SatNow, SatPass, SatTrack, SkyQuality, StationStatus } from './api'
 import { ago, fmtBytes, useConfigOnce } from './decoderUtil'
 import { Icon } from './Icon'
 import { NumField } from './NumField'
 import { fmtDate, fmtNum, markApi, t, tApi, tn } from './i18n'
+import { PassCalendar, SatCaptureDetailModal, SatStatsPanel } from './SatData'
+import { VERDICT_LABEL, VERDICT_TONE, compass } from './satShared'
 import { SkyPlot } from './SkyPlot'
 import { useAuth } from './useAuth'
+import { useStored } from './useStored'
 
 type Props = {
   status: StationStatus | null
@@ -19,8 +23,13 @@ type Props = {
 }
 
 const hhmm = (ts: number) => fmtDate(ts, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
-const COMPASS = [markApi('N'), markApi('NE'), markApi('L'), markApi('SE'), markApi('S'), markApi('SO'), markApi('O'), markApi('NO')]
-const dir = (az: number) => t(COMPASS[Math.round(az / 45) % 8])
+const dir = compass
+const HORIZONS = [
+  { h: 48, label: markApi('2 dias') },
+  { h: 168, label: markApi('7 dias') },
+  { h: 336, label: markApi('14 dias') },
+]
+const dayOf = (ts: number) => fmtDate(ts, { weekday: 'long', day: '2-digit', month: 'long' })
 
 function until(ts: number, now: number): string {
   const s = ts - now
@@ -30,28 +39,12 @@ function until(ts: number, now: number): string {
   return t('em {d} d', { d: Math.floor(s / 86400) })
 }
 
-const VERDICT_LABEL: Record<string, string> = {
-  ok: markApi('imagem ok'),
-  weak: markApi('sinal fraco'),
-  no_signal: markApi('sem sinal'),
-  interrupted: markApi('interrompida'),
-  locked_no_image: markApi('travou sem imagem'),
-}
-
 const VERDICT_HINT: Record<string, string> = {
   ok: markApi('A passagem gerou imagem.'),
   weak: markApi('chegou perto; uma antena externa deve bastar'),
   no_signal: markApi('o sinal nunca apareceu acima do ruído: verifique a antena (externa, com céu aberto)'),
   interrupted: markApi('Captura curta demais para avaliar o sinal.'),
   locked_no_image: markApi('O decodificador sincronizou, mas não saiu imagem (passagem curta ou SNR no limite).'),
-}
-
-const VERDICT_TONE: Record<string, string> = {
-  ok: 'ok',
-  weak: 'warn',
-  no_signal: 'off',
-  interrupted: 'off',
-  locked_no_image: 'warn',
 }
 
 /** Nomes SatDump → legíveis (RGB, canais, etc.), com o tipo de produto e "preenchida" no fim. */
@@ -163,6 +156,10 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
   const [project, setProject] = useState(true)
   const [reprocessing, setReprocessing] = useState<string | null>(null)
   const [onlyLrpt, setOnlyLrpt] = useState(true)
+  const [horizon, setHorizon] = useStored<number>('urutau.sat.horizon', 48)
+  const [passView, setPassView] = useStored<'table' | 'calendar'>('urutau.sat.passView', 'table')
+  const [tleEpochs, setTleEpochs] = useState<Record<string, number>>({})
+  const [detailDir, setDetailDir] = useState<string | null>(null)
   const [selId, setSelId] = useState<string | null>(null)
   const [track, setTrack] = useState<SatTrack | null>(null)
   const [skyNow, setSkyNow] = useState<SatNow[]>([])
@@ -191,9 +188,10 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
   const load = useCallback(
     (refresh = false) => {
       api
-        .satPasses(refresh)
+        .satPasses(refresh, horizon)
         .then((r) => {
           setPasses(r.passes)
+          setTleEpochs(r.tle_epochs || {})
           setSats(r.sats)
           setAgenda(r.agenda)
           setLog(r.log)
@@ -203,7 +201,7 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
       api.satCaptures().then(setCaps).catch(() => {})
       api.satSkyQuality().then(setSky).catch(() => {})
     },
-    [],
+    [horizon],
   )
 
   useEffect(() => {
@@ -220,6 +218,9 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
   const shown = passes.filter((p) => (!onlyLrpt || p.kind === 'lrpt') && p.max_el >= saved.listMinEl)
   const captureDirty = gain !== saved.gain || minEl !== saved.minEl
   const listDirty = listMinEl !== saved.listMinEl
+  // TLE mais antigo dos satélites listados: a previsão erra mais quanto mais longe da época
+  const tleOldest = Math.min(...Object.values(tleEpochs), Infinity)
+  const tleAgeDays = Number.isFinite(tleOldest) ? (now - tleOldest) / 86400 : null
 
   const activePass = useMemo(() => {
     if (selId) {
@@ -556,8 +557,36 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
       <section className="panel">
         <div className="panel-head">
           <h2>{t('Próximas passagens')}</h2>
-          <p>{t('48 h · elevação máxima acima de {e}°', { e: saved.listMinEl })}</p>
+          <p>
+            {t('{d} · elevação máxima acima de {e}°', {
+              d: t(HORIZONS.find((x) => x.h === horizon)?.label || '2 dias'),
+              e: saved.listMinEl,
+            })}
+          </p>
         </div>
+        <div className="row">
+          <span className="muted">{t('Prever')}</span>
+          {HORIZONS.map((x) => (
+            <button key={x.h} type="button" className={horizon === x.h ? 'on' : ''} onClick={() => setHorizon(x.h)}>
+              {t(x.label)}
+            </button>
+          ))}
+          <span className="spacer" />
+          <button type="button" className={passView === 'table' ? 'on' : ''} onClick={() => setPassView('table')}>
+            {t('Tabela')}
+          </button>
+          <button type="button" className={passView === 'calendar' ? 'on' : ''} onClick={() => setPassView('calendar')}>
+            {t('Calendário')}
+          </button>
+        </div>
+        {horizon > 168 ? (
+          <p className="hint">
+            {t('Além de 7 dias o horário previsto pode errar alguns minutos: as órbitas (TLE) perdem precisão e são atualizadas todo dia. Confira de novo perto da data.')}
+          </p>
+        ) : null}
+        {tleAgeDays != null && tleAgeDays > 3 ? (
+          <p className="hint">{t('O TLE mais antigo em uso tem {n} dias; a previsão pode estar deslocada.', { n: fmtNum(tleAgeDays, 0) })}</p>
+        ) : null}
         <div className="dec-form">
           <label>
             {t('Mostrar passagens acima de (°)')}
@@ -579,7 +608,10 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
               </button>
               <span className="muted">{sats.map((s) => `${s.name} ${s.freq} MHz`).join(' · ')}</span>
             </div>
-            <div className="table-wrap">
+            {passView === 'calendar' ? (
+              <PassCalendar passes={shown} minEl={minEl} selId={activePass?.id ?? null} onSelect={setSelId} />
+            ) : null}
+            <div className="table-wrap" hidden={passView === 'calendar'}>
               <table>
                 <thead>
                   <tr>
@@ -594,13 +626,19 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.map((p) => {
+                  {shown.map((p, i) => {
                     const isLive = p.aos <= now && now < p.los
                     const good = p.max_el >= minEl && !p.blocked
                     const sel = activePass?.id === p.id
+                    const newDay = i === 0 || dayOf(shown[i - 1].aos) !== dayOf(p.aos)
                     return (
+                      <Fragment key={p.id || `${p.sat}-${p.aos}`}>
+                      {newDay ? (
+                        <tr className="sat-day-row">
+                          <td colSpan={8}>{dayOf(p.aos)}</td>
+                        </tr>
+                      ) : null}
                       <tr
-                        key={p.id || `${p.sat}-${p.aos}`}
                         className={`${isLive ? 'sel' : ''} ${sel ? 'sat-row-sel' : ''}`}
                         onClick={() => setSelId(p.id)}
                         style={{ cursor: 'pointer' }}
@@ -635,6 +673,7 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
                           ) : null}
                         </td>
                       </tr>
+                      </Fragment>
                     )
                   })}
                   {!shown.length && (
@@ -737,7 +776,13 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
                       {c.snr_peak != null ? ` · ${t('pico')} ${fmtNum(c.snr_peak, 1)} dB` : ''}
                       {c.snr_mean != null ? ` · ${t('médio')} ${fmtNum(c.snr_mean, 1)} dB` : ''}
                       {c.elapsed != null ? ` · ${t('{n} min', { n: Math.max(1, Math.round(c.elapsed / 60)) })}` : ''}
+                      {c.max_el != null ? ` · ${t('Elev. máx')} ${fmtNum(c.max_el, 0)}°` : ''}
+                      {c.sync_fraction != null ? ` · ${t('travou em {p}% do trajeto', { p: Math.round(c.sync_fraction * 100) })}` : ''}
+                      {c.noise_db != null ? ` · ${t('ruído')} ${fmtNum(c.noise_db, 1)} dB` : ''}
                     </span>
+                    <button type="button" className="ghost" onClick={() => setDetailDir(c.dir)}>
+                      {t('Detalhes')}
+                    </button>
                     {c.image_count ? (
                       <a className="ghost" href={api.satZipUrl(c.dir)} download>
                         {t('Baixar tudo (ZIP)')}
@@ -779,7 +824,11 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
         {!caps.length && <p className="hint">{t('Nenhuma captura ainda.')}</p>}
       </section>
 
-      {viewer ? (
+      <SatStatsPanel refreshKey={caps.length} openDetail={setDetailDir} />
+
+      {detailDir ? <SatCaptureDetailModal dir={detailDir} onClose={() => setDetailDir(null)} /> : null}
+
+      {viewer ? createPortal(
         <div
           className="sat-viewer"
           role="dialog"
@@ -847,7 +896,8 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
               ) : null}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   )

@@ -47,6 +47,19 @@ CLEAR_MIN_EL_DEG = 10.0
 SKY_SECTOR_DEG = 30
 SKY_EL_BANDS = (0.0, 20.0, 40.0, 60.0, 90.0)
 SKY_POINTS_MAX = 4000
+# previsão: 48 h por padrão, até 14 dias (o TLE perde precisão; a UI avisa a partir de 7 dias)
+PASSES_DEFAULT_H = 48.0
+PASSES_MAX_H = 14 * 24.0
+# piso de ruído medido logo antes do SatDump (satélite ainda no horizonte), com o ganho da passagem
+NOISE_START_MHZ = 137.4
+NOISE_END_MHZ = 138.4
+NOISE_BIN_KHZ = 10.0
+NOISE_PROBE_S = 3
+# faixas de elevação máxima das estatísticas
+EL_BUCKETS = ((0.0, 20.0), (20.0, 30.0), (30.0, 45.0), (45.0, 60.0), (60.0, 91.0))
+CSV_FIELDS = ("dir", "sat", "name", "start_utc", "elapsed_s", "gain", "pipeline", "verdict", "images",
+              "bytes", "snr_peak", "snr_mean", "sync_seconds", "sync_fraction", "max_el", "aos_az",
+              "los_az", "lowest_sync_el", "noise_db")
 
 # NOAA 15/18/19 (APT) foram desativados em 2025; ficam de fora.
 SATS: list[dict[str, Any]] = [
@@ -67,7 +80,7 @@ _finalize_lock = asyncio.Lock()
 _monitor_task: asyncio.Task | None = None
 
 _ts = load.timescale()
-_passes: dict[str, Any] = {"at": 0.0, "items": []}
+_passes: dict[str, Any] = {"at": 0.0, "items": [], "hours": 0.0}
 
 
 # ---------- máscara de horizonte ----------
@@ -302,12 +315,20 @@ async def now_positions() -> list[dict[str, Any]]:
     return out
 
 
-async def passes(force: bool = False) -> list[dict[str, Any]]:
+def _window(items: list[dict[str, Any]], hours: float, cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    now = time.time()
+    end = now + hours * 3600
+    return mark_blocked([p for p in items if p["los"] > now and p["aos"] < end], cfg)
+
+
+async def passes(force: bool = False, hours: float = PASSES_DEFAULT_H) -> list[dict[str, Any]]:
+    """Passagens das próximas `hours` horas (até 14 dias). O cache guarda a janela mais longa já pedida."""
+    hours = max(1.0, min(PASSES_MAX_H, float(hours)))
     cfg = store.load_config()
     mask = parse_mask(cfg.get("sat_horizon_mask"))
     if (not force and time.time() - _passes["at"] < 1800 and _passes["items"]
-            and _passes.get("mask") == mask):
-        return mark_blocked([p for p in _passes["items"] if p["los"] > time.time()], cfg)
+            and _passes.get("mask") == mask and float(_passes.get("hours") or 0) >= hours):
+        return _window(_passes["items"], hours, cfg)
     rx = store.receiver()
     if rx is None:  # sem localização não há como calcular passagens
         return []
@@ -315,9 +336,35 @@ async def passes(force: bool = False) -> list[dict[str, Any]]:
     tle = data.get("tle") or {}
     if not tle:
         return []
-    items = await asyncio.to_thread(_compute, tle, rx[0], rx[1], 48.0, 0.0, None, mask)
-    _passes.update(at=time.time(), items=items, tle_fetched=data.get("fetched"), mask=mask)
-    return mark_blocked([p for p in items if p["los"] > time.time()], cfg)
+    span = max(hours, PASSES_DEFAULT_H)
+    items = await asyncio.to_thread(_compute, tle, rx[0], rx[1], span, 0.0, None, mask)
+    _passes.update(at=time.time(), items=items, tle_fetched=data.get("fetched"), mask=mask, hours=span)
+    return _window(items, hours, cfg)
+
+
+def tle_epoch(lines: list[str]) -> float | None:
+    """Época do TLE (linha 1, colunas 19–32: AAJJJ.fração) em epoch UTC."""
+    try:
+        raw = lines[1][18:32].strip()
+        yy, doy = int(raw[:2]), float(raw[2:])
+    except (IndexError, ValueError):
+        return None
+    year = 2000 + yy if yy < 57 else 1900 + yy
+    return (datetime(year, 1, 1, tzinfo=UTC) + timedelta(days=doy - 1)).timestamp()
+
+
+def tle_epochs() -> dict[str, float]:
+    """Época de cada TLE em cache (sem rede): a UI avisa quando a previsão vai longe dela."""
+    try:
+        tle = json.loads(TLE_PATH.read_text()).get("tle") or {}
+    except (OSError, ValueError):
+        return {}
+    out: dict[str, float] = {}
+    for sid, lines in tle.items():
+        ep = tle_epoch(lines)
+        if ep is not None and sid in BY_ID:
+            out[sid] = ep
+    return out
 
 
 # ---------- captura ----------
@@ -519,8 +566,10 @@ def record_sky_point(text: str, stats: dict[str, Any], az: float, el: float, now
     if not vm and not dm:
         return
     sync = any(m and m.group(1).upper() == "SYNCED" for m in (vm, dm))
+    snr = stats.get("snr_last")
     stats.setdefault("sky", []).append(
-        {"t": round(now, 1), "az": round(az, 1), "el": round(el, 1), "sync": sync})
+        {"t": round(now, 1), "az": round(az, 1), "el": round(el, 1), "sync": sync,
+         "snr": round(float(snr), 2) if snr is not None else None})
 
 
 def _sat_altaz_now() -> tuple[float, float] | None:
@@ -641,6 +690,13 @@ async def start_capture(sat_id: str, duration: float | None, gain: float | None)
         "sat": sat_id, "name": meta["name"], "start": now, "duration": dur,
         "freq": meta["freq"], "gain": g, "pipeline_used": pipeline, "sat_pipeline": choice,
     })
+    info = _pass_info(sat_id, now)
+    lines_now = ((await tles()).get("tle") or {}).get(sat_id)
+    if lines_now:
+        info["tle_epoch"] = tle_epoch(lines_now)
+    info |= await _noise_probe(float(g))
+    if info:
+        _write_capture_meta(out, info)
     await _prepare_satdump()
     _sky_ctx.clear()
     rx = store.receiver()
@@ -653,6 +709,239 @@ async def start_capture(sat_id: str, duration: float | None, gain: float | None)
     await _spawn_satdump(pipeline, out, meta, float(g), dur, sat_id)
     _monitor_task = asyncio.create_task(_monitor_capture())
     return ""
+
+
+def _pass_info(sat_id: str, now: float) -> dict[str, Any]:
+    """Geometria prevista da passagem em curso (do cache de passagens), para o capture.json."""
+    for p in _passes.get("items") or []:
+        if p.get("sat") == sat_id and p["aos"] - 900 <= now <= p["los"]:
+            keep = ("aos", "tca", "los", "max_el", "aos_az", "los_az", "clear_s", "clear_max_el")
+            return {"pass": {k: p[k] for k in keep if k in p}}
+    return {}
+
+
+async def _noise_probe(gain: float) -> dict[str, Any]:
+    """Alguns segundos de rtl_power em 137,9 MHz antes do SatDump: no AOS o satélite está no horizonte,
+    então a mediana é o piso de ruído da antena com o ganho da passagem. Desliga com sat_noise_probe."""
+    if not store.load_config().get("sat_noise_probe", True):
+        return {}
+    from .health import band_stats  # tardio: health importa modes, que importa sats
+    try:
+        points = await asyncio.wait_for(
+            sdr.run_spectrum(NOISE_START_MHZ, NOISE_END_MHZ, NOISE_BIN_KHZ, gain, NOISE_PROBE_S),
+            timeout=NOISE_PROBE_S + 15)
+    except Exception as e:
+        decoders.log["sat"].append(f"api: piso de ruído não medido ({e})")
+        return {}
+    st = band_stats(points)
+    if st.get("noise_db") is None:
+        return {}
+    decoders.log["sat"].append(f"api: piso de ruído {st['noise_db']} dB (ganho {gain:g})")
+    return {"noise_db": st["noise_db"], "noise_p10": st["p10"], "noise_peak_db": st["peak_db"],
+            "noise_gain": gain}
+
+
+def summarize(meta: dict[str, Any]) -> dict[str, Any]:
+    """Números derivados de uma captura (também para capturas antigas, a partir do sky_track)."""
+    track = [p for p in meta.get("sky_track") or [] if isinstance(p, dict) and "el" in p]
+    synced = [p for p in track if p.get("sync")]
+    ps = meta.get("pass") if isinstance(meta.get("pass"), dict) else {}
+    max_el = ps.get("max_el")
+    if max_el is None and track:
+        max_el = max(float(p["el"]) for p in track)
+    aos_az = ps.get("aos_az", track[0]["az"] if track else None)
+    los_az = ps.get("los_az", track[-1]["az"] if track else None)
+    peak_pt = max(track, key=lambda p: float(p["el"])) if track else None
+    snrs = [float(p["snr"]) for p in track if p.get("snr") is not None]
+    return {
+        "max_el": round(float(max_el), 1) if max_el is not None else None,
+        "aos_az": aos_az,
+        "los_az": los_az,
+        "track_points": len(track),
+        "sync_points": len(synced),
+        "sync_fraction": round(len(synced) / len(track), 3) if track else None,
+        "lowest_sync_el": round(min(float(p["el"]) for p in synced), 1) if synced else None,
+        "first_sync_el": synced[0]["el"] if synced else None,
+        "last_sync_el": synced[-1]["el"] if synced else None,
+        "el_at_peak_snr": None if not snrs else max(
+            (p for p in track if p.get("snr") is not None), key=lambda p: float(p["snr"]))["el"],
+        "peak_track_az": peak_pt["az"] if peak_pt else None,
+    }
+
+
+def _read_meta(d: Path) -> dict[str, Any]:
+    try:
+        meta = json.loads((d / "capture.json").read_text())
+        return meta if isinstance(meta, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _capture_dirs() -> list[Path]:
+    if not SAT_DIR.exists():
+        return []
+    return sorted((p for p in SAT_DIR.iterdir() if p.is_dir() and not p.name.startswith(".")), reverse=True)
+
+
+def _image_files(d: Path) -> list[Path]:
+    return [p for p in d.rglob("*") if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg")
+            and ".thumbs" not in p.parts]
+
+
+def _image_dims(p: Path) -> tuple[int, int] | None:
+    try:
+        from PIL import Image
+        with Image.open(p) as im:
+            return im.size
+    except Exception:
+        return None
+
+
+def capture_detail(dirname: str) -> dict[str, Any] | None:
+    """Tudo de uma captura: metadados, números derivados, imagens com tamanho e dimensões, arquivos."""
+    d = safe_capture_dir(dirname)
+    if d is None:
+        return None
+    meta = _read_meta(d)
+    images = []
+    for p in sorted(_image_files(d), key=lambda x: _image_priority(str(x.relative_to(SAT_DIR)))):
+        dims = _image_dims(p)
+        rel = p.relative_to(d)
+        images.append({"rel": str(p.relative_to(SAT_DIR)), "product": rel.parts[0] if len(rel.parts) > 1 else "",
+                       "bytes": p.stat().st_size, "w": dims[0] if dims else None, "h": dims[1] if dims else None})
+    products: dict[str, int] = {}
+    for im in images:
+        products[im["product"] or "—"] = products.get(im["product"] or "—", 0) + 1
+    files = [{"name": p.name, "bytes": p.stat().st_size} for p in sorted(d.iterdir()) if p.is_file()]
+    size = sum(p.stat().st_size for p in d.rglob("*") if p.is_file() and ".thumbs" not in p.parts)
+    return meta | summarize(meta) | {
+        "dir": d.name, "image_list": images, "image_count": len(images), "products": products,
+        "files": files, "bytes": size,
+        "cadu_bytes": sum(f["bytes"] for f in files if f["name"].endswith(".cadu")),
+    }
+
+
+async def capture_planned_track(meta: dict[str, Any]) -> list[dict[str, Any]]:
+    """Arco previsto da passagem gravada (pelo TLE em cache), para comparar com o que travou."""
+    rx = store.receiver()
+    sat_id = meta.get("sat")
+    if rx is None or sat_id not in BY_ID:
+        return []
+    lines = ((await tles()).get("tle") or {}).get(sat_id)
+    if not lines:
+        return []
+    ps = meta.get("pass") if isinstance(meta.get("pass"), dict) else {}
+    start = float(ps.get("aos") or meta.get("start") or 0)
+    end = float(ps.get("los") or meta.get("ended_at") or (start + float(meta.get("duration") or 0)))
+    if not start or end <= start:
+        return []
+    pts = await asyncio.to_thread(_sample_track, sat_id, start, end, rx[0], rx[1], lines)
+    return [p for p in pts if p["el"] >= 0]
+
+
+def _rate(n: int, k: int) -> float | None:
+    return round(k / n, 3) if n else None
+
+
+def _num(v: Any) -> float | None:
+    try:
+        return float(v) if v is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def capture_rows() -> list[dict[str, Any]]:
+    """Uma linha por captura (sem imagens nem trajeto): base das estatísticas e do CSV."""
+    rows = []
+    for d in _capture_dirs():
+        meta = _read_meta(d)
+        sm = summarize(meta)
+        imgs = meta.get("images")
+        n_img = imgs if isinstance(imgs, int) else len(_image_files(d))
+        start = _num(meta.get("start"))
+        rows.append({
+            "dir": d.name, "sat": meta.get("sat"), "name": meta.get("name"),
+            "start": start,
+            "start_utc": datetime.fromtimestamp(start, UTC).strftime("%Y-%m-%d %H:%M:%S") if start else "",
+            "elapsed_s": _num(meta.get("elapsed")), "gain": _num(meta.get("gain")),
+            "pipeline": meta.get("pipeline_used"), "verdict": meta.get("verdict"), "images": n_img,
+            "bytes": sum(p.stat().st_size for p in d.rglob("*") if p.is_file() and ".thumbs" not in p.parts),
+            "snr_peak": _num(meta.get("snr_peak")), "snr_mean": _num(meta.get("snr_mean")),
+            "sync_seconds": _num(meta.get("sync_seconds")), "noise_db": _num(meta.get("noise_db")),
+            **{k: sm[k] for k in ("sync_fraction", "max_el", "aos_az", "los_az", "lowest_sync_el")},
+        })
+    return rows
+
+
+def _group(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    n = len(rows)
+    ok = sum(1 for r in rows if r["verdict"] == "ok")
+    locked = sum(1 for r in rows if r["verdict"] in ("ok", "locked_no_image"))
+    peaks = [r["snr_peak"] for r in rows if r["snr_peak"]]
+    return {"n": n, "ok": ok, "locked": locked, "ok_rate": _rate(n, ok), "lock_rate": _rate(n, locked),
+            "snr_peak_avg": round(sum(peaks) / len(peaks), 2) if peaks else None}
+
+
+def capture_stats() -> dict[str, Any]:
+    """Taxas de sucesso por satélite, faixa de elevação, ganho e pipeline, e as melhores passagens."""
+    rows = [r for r in capture_rows() if r["verdict"] and r["verdict"] != "interrupted"]
+    by_verdict: dict[str, int] = {}
+    for r in rows:
+        by_verdict[r["verdict"]] = by_verdict.get(r["verdict"], 0) + 1
+
+    def by(key: str) -> list[dict[str, Any]]:
+        vals = sorted({r[key] for r in rows if r[key] is not None}, key=lambda v: (str(type(v)), v))
+        return [{"key": v} | _group([r for r in rows if r[key] == v]) for v in vals]
+
+    buckets = []
+    for lo, hi in EL_BUCKETS:
+        inside = [r for r in rows if r["max_el"] is not None and lo <= r["max_el"] < hi]
+        buckets.append({"from": lo, "to": min(hi, 90.0)} | _group(inside))
+    # menor faixa a partir da qual metade ou mais das passagens deu imagem (com amostra mínima)
+    suggest = next((b["from"] for b in buckets if b["n"] >= 3 and (b["ok_rate"] or 0) >= 0.5), None)
+    ok_rows = [r for r in rows if r["verdict"] == "ok"]
+    lows = [r["lowest_sync_el"] for r in rows if r["lowest_sync_el"] is not None]
+    noise = [r for r in rows if r["noise_db"] is not None]
+    days: dict[str, dict[str, int]] = {}
+    for r in rows:
+        if r["start"]:
+            k = datetime.fromtimestamp(r["start"]).strftime("%Y-%m-%d")
+            g = days.setdefault(k, {"n": 0, "ok": 0})
+            g["n"] += 1
+            g["ok"] += r["verdict"] == "ok"
+    best = sorted((r for r in rows if r["snr_peak"]), key=lambda r: r["snr_peak"], reverse=True)[:5]
+    return {
+        "total": _group(rows),
+        "interrupted": sum(1 for r in capture_rows() if r["verdict"] == "interrupted"),
+        "by_verdict": by_verdict,
+        "by_sat": by("name"),
+        "by_gain": by("gain"),
+        "by_pipeline": by("pipeline"),
+        "by_el": buckets,
+        "suggest_min_el": suggest,
+        "lowest_ok_max_el": min((r["max_el"] for r in ok_rows if r["max_el"] is not None), default=None),
+        "lowest_sync_el": min(lows) if lows else None,
+        "noise": {
+            "n": len(noise),
+            "avg_db": round(sum(r["noise_db"] for r in noise) / len(noise), 2) if noise else None,
+            "ok_avg_db": (round(sum(r["noise_db"] for r in noise if r["verdict"] == "ok")
+                                / max(1, sum(1 for r in noise if r["verdict"] == "ok")), 2)
+                          if any(r["verdict"] == "ok" for r in noise) else None),
+        },
+        "days": [{"day": k} | v for k, v in sorted(days.items())][-60:],
+        "best": [{k: r[k] for k in ("dir", "name", "start", "snr_peak", "max_el", "images")} for r in best],
+    }
+
+
+def capture_csv() -> str:
+    import csv
+    import io
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=list(CSV_FIELDS), extrasaction="ignore")
+    w.writeheader()
+    for r in capture_rows():
+        w.writerow({k: ("" if r.get(k) is None else r.get(k)) for k in CSV_FIELDS})
+    return buf.getvalue()
 
 
 def sky_quality() -> dict[str, Any]:
@@ -721,7 +1010,9 @@ def captures(limit: int = 30) -> list[dict[str, Any]]:
         )
         size = sum(p.stat().st_size for p in d.rglob("*") if p.is_file() and ".thumbs" not in p.parts)
         # capturas antigas sem veredito continuam válidas (UI mostra "sem dados")
-        out.append(meta | {"dir": d.name, "images": imgs[:IMAGES_MAX], "image_count": len(imgs), "bytes": size})
+        light = {k: v for k, v in meta.items() if k != "sky_track"}
+        out.append(light | summarize(meta) | {"dir": d.name, "images": imgs[:IMAGES_MAX],
+                                              "image_count": len(imgs), "bytes": size})
     return out
 
 

@@ -2149,7 +2149,7 @@ label.check {
 .sat-viewer {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 1200; /* acima do cabeçalho fixo (.top, 1000) */
   background: color-mix(in oklab, var(--bg) 55%, transparent);
   backdrop-filter: blur(6px);
   display: flex;
@@ -3001,4 +3001,255 @@ fieldset {
   .sstv-live {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- satélites: dados das capturas e calendário (SatData.tsx) ---------- */
+.row .spacer {
+  flex: 1;
+  min-width: 8px;
+}
+.sat-day-row td {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  padding-top: 14px;
+  border-bottom-color: var(--line-strong);
+}
+.sat-detail {
+  max-width: min(980px, 100%);
+}
+.sat-detail-body {
+  overflow: auto;
+  padding: 14px;
+  display: grid;
+  gap: 16px;
+}
+.sat-detail-top {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .sat-detail-top {
+    grid-template-columns: 1fr;
+  }
+}
+.sat-dl {
+  padding-top: 0;
+}
+.sat-chart {
+  margin: 0;
+}
+.sat-chart figcaption {
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.sat-chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  cursor: crosshair;
+}
+.sat-chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.sat-chart-tick {
+  fill: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.sat-chart-line {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.sat-chart-sync {
+  fill: color-mix(in oklab, var(--ok) 16%, transparent);
+}
+.sat-chart-cross {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.sat-chart-dot {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+.sat-chart-read {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-height: 1.4em;
+}
+.sat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.sat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-elev);
+  font-size: 12px;
+}
+.sat-tile b {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.sat-stat-table {
+  margin-top: 18px;
+}
+.sat-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+}
+.sat-rate-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.sat-rate-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--ok);
+}
+.sat-rate-num {
+  font-variant-numeric: tabular-nums;
+  min-width: 3.2em;
+  text-align: right;
+}
+.sat-days {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 90px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.sat-days-col {
+  flex: 1;
+  max-width: 28px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+.sat-days-bar {
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in oklab, var(--muted) 35%, transparent);
+  overflow: hidden;
+}
+.sat-days-ok {
+  width: 100%;
+  background: var(--ok);
+}
+.sky-plot-legend .sat-legend-all {
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--muted) 35%, transparent);
+}
+.sat-cal {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 12px;
+}
+.sat-cal-row {
+  display: grid;
+  grid-template-columns: 7.5em 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.sat-day-row td::first-letter,
+.sat-cal-day::first-letter {
+  text-transform: uppercase;
+}
+.sat-cal-day {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sat-cal-hours {
+  position: relative;
+  height: 26px;
+  border-radius: var(--r-sm);
+  background: repeating-linear-gradient(
+    to right,
+    var(--line) 0 1px,
+    transparent 1px calc(100% / 4)
+  );
+  border: 1px solid var(--line);
+}
+.sat-cal-head .sat-cal-hours {
+  height: 16px;
+  background: none;
+  border: none;
+}
+.sat-cal-head i {
+  position: absolute;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-size: 10px;
+  color: var(--muted);
+}
+.sat-cal-head i:first-child {
+  transform: none;
+}
+.sat-cal-head i:last-child {
+  transform: translateX(-100%);
+}
+.sat-cal-pass {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  padding: 0 3px;
+  min-height: 0;
+  height: auto;
+  border: none;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-ink);
+  cursor: pointer;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.sat-cal-pass.lvl-0 {
+  background: color-mix(in oklab, var(--accent) 22%, var(--bg-elev));
+}
+.sat-cal-pass.lvl-1 {
+  background: color-mix(in oklab, var(--accent) 40%, var(--bg-elev));
+}
+.sat-cal-pass.lvl-2 {
+  background: color-mix(in oklab, var(--accent) 60%, var(--bg-elev));
+}
+.sat-cal-pass.lvl-3 {
+  background: color-mix(in oklab, var(--accent) 80%, var(--bg-elev));
+}
+.sat-cal-pass.lvl-4 {
+  background: var(--accent);
+}
+.sat-cal-pass.weak {
+  opacity: 0.45;
+}
+.sat-cal-pass.sel {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
 }

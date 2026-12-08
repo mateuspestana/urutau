@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
@@ -163,6 +163,7 @@ class ConfigIn(BaseModel):
     sat_horizon_mask: list[dict[str, float]] | None = None
     sat_fill_missing: bool | None = None
     sat_project: bool | None = None
+    sat_noise_probe: bool | None = None
     sat_min_clear_s: float | None = Field(default=None, ge=0, le=1800)
     sstv_auto: bool | None = None
     sstv_min_el: float | None = Field(default=None, ge=0, le=90)
@@ -565,10 +566,11 @@ async def rds() -> dict[str, Any]:
 
 
 @app.get("/api/sat/passes")
-async def sat_passes(refresh: bool = False) -> dict[str, Any]:
-    items = await sats.passes(force=refresh)
+async def sat_passes(refresh: bool = False, hours: float = Query(48.0, ge=1, le=336)) -> dict[str, Any]:
+    items = await sats.passes(force=refresh, hours=hours)
     return {"passes": items, "sats": sats.SATS, "agenda": sats.agenda_status(),
-            "log": list(decoders.log["sat"]), "live": sats.live_status()}
+            "log": list(decoders.log["sat"]), "live": sats.live_status(),
+            "hours": hours, "tle_epochs": sats.tle_epochs()}
 
 
 @app.get("/api/sat/passes/{pass_id}/track")
@@ -592,6 +594,27 @@ async def sat_now() -> dict[str, Any]:
 @app.get("/api/sat/captures")
 async def sat_captures() -> list[dict[str, Any]]:
     return await asyncio.to_thread(sats.captures)
+
+
+@app.get("/api/sat/stats")
+async def sat_stats() -> dict[str, Any]:
+    return await asyncio.to_thread(sats.capture_stats)
+
+
+@app.get("/api/sat/stats.csv")
+async def sat_stats_csv() -> Response:
+    body = await asyncio.to_thread(sats.capture_csv)
+    return Response(body, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="urutau_capturas.csv"'})
+
+
+@app.get("/api/sat/captures/{dirname}")
+async def sat_capture_detail(dirname: str) -> dict[str, Any]:
+    det = await asyncio.to_thread(sats.capture_detail, dirname)
+    if det is None:
+        raise HTTPException(404, "captura não encontrada")
+    det["planned_track"] = await sats.capture_planned_track(det)
+    return det
 
 
 @app.delete("/api/sat/captures/{dirname}")

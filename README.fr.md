@@ -98,7 +98,7 @@ La bande ISM de 433,92 MHz accueille les stations météo domestiques, thermomè
 
 #### Images satellite (Meteor-M)
 
-Les satellites météorologiques russes Meteor-M transmettent en direct des images de la Terre au format LRPT, sur 137,9 MHz. Urutau calcule les passages des 48 prochaines heures à partir des orbites publiées par CelesTrak, avec l’heure, la durée, l’élévation maximale et la trajectoire. Les captures sont décodées par [SatDump](https://github.com/SatDump/SatDump) et consultables dans le panneau. Pendant le passage apparaissent le SNR en direct et le pic ; à la fin, chaque capture reçoit un verdict :
+Les satellites météorologiques russes Meteor-M transmettent en direct des images de la Terre au format LRPT, sur 137,9 MHz. Urutau calcule les passages 2, 7 ou 14 jours à l’avance à partir des orbites publiées par CelesTrak, avec l’heure, la durée, l’élévation maximale et la trajectoire. Les captures sont décodées par [SatDump](https://github.com/SatDump/SatDump) et consultables dans le panneau. Pendant le passage apparaissent le SNR en direct et le pic ; à la fin, chaque capture reçoit un verdict :
 
 | Verdict | Signification |
 |---|---|
@@ -111,6 +111,8 @@ Les satellites météorologiques russes Meteor-M transmettent en direct des imag
 Le pipeline LRPT par défaut est **auto** : il commence à 72k et, si après environ deux minutes le SNR est élevé sans synchronisation, passe à 80k pour le reste du passage. Les captures vides peuvent être supprimées depuis le panneau. L’[agenda](#agenda) capture automatiquement chaque passage au-dessus d’une élévation minimale et rend ensuite le récepteur au mode précédent.
 
 Immeubles, collines et murs masquent une partie du ciel. Dans **Obstacles à l’horizon**, on décrit chacun comme un secteur d’azimut masqué jusqu’à une certaine élévation (par exemple `60-120:40` pour un immeuble à l’est qui cache le ciel jusqu’à 40°). Le tableau des passages indique alors combien de temps chacun reste en ciel dégagé, et l’agenda ignore ceux qui se trouvent presque entièrement derrière les obstacles (le minimum est réglable, 2 minutes par défaut). Chaque capture enregistre aussi la position du satellite à chaque ligne d’état du décodeur, avec ou sans synchronisation, et le diagramme du ciel affiche ces points cumulés : après quelques passages, la forme réelle de ce que voit l’antenne apparaît.
+
+Chaque passage enregistré garde aussi le SNR et le verrouillage à chaque point du trajet, la géométrie prévue et un plancher de bruit mesuré juste avant le démarrage de SatDump (3 s de `rtl_power`, désactivable avec `sat_noise_probe`). **Détails** ouvre le passage avec l’arc prévu, les points où le décodeur a verrouillé et des graphiques de SNR et d’élévation dans le temps. Le panneau **Statistiques des captures** montre le taux de réussite par tranche d’élévation max., satellite, gain et pipeline, suggère une élévation minimale à partir de votre historique et exporte le tout en CSV. La liste des passages a aussi une vue calendrier, une ligne par jour.
 
 Chaque capture produit aussi une version avec les lignes perdues complétées par interpolation (« MSU-MR (Filled) ») et des images des composites MSA, 221 et 124 projetées sur la carte de la région de la station, à environ 1,4 km par pixel. Les deux options se trouvent dans l’onglet Satellites. Dans la galerie, **Tout télécharger (ZIP)** récupère le passage entier et **Retraiter** refait les images à partir des données enregistrées avec les options actuelles.
 

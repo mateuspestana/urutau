@@ -76,6 +76,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # SatDump: pasta "MSU-MR (Filled)" com linhas perdidas interpoladas; projeção regional (satdump_cfg.py)
     "sat_fill_missing": True,
     "sat_project": True,
+    # 3 s de rtl_power em 137,9 MHz antes de cada captura: piso de ruído da passagem (sats._noise_probe)
+    "sat_noise_probe": True,
     # SSTV da ISS: eventos da ARISS raspados de ariss.org (sstv_events.py) + eventos manuais
     # [{title, start, end (epoch ou ISO UTC), freq_mhz, mode?, norad?}]; a agenda grava as passagens boas
     "sstv_auto": True,

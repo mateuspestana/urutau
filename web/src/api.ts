@@ -51,6 +51,7 @@ export type StationConfig = {
   sat_min_clear_s?: number
   sat_fill_missing?: boolean
   sat_project?: boolean
+  sat_noise_probe?: boolean
   sstv_auto?: boolean
   sstv_min_el?: number
   sstv_list_min_el?: number
@@ -578,7 +579,69 @@ export type SstvCapture = {
   running: boolean
 }
 
-export type SatCapture = {
+/** Números derivados de cada captura (também das antigas, pelo trajeto gravado). */
+export type SatCaptureSummary = {
+  max_el?: number | null
+  aos_az?: number | null
+  los_az?: number | null
+  track_points?: number
+  sync_points?: number
+  sync_fraction?: number | null
+  lowest_sync_el?: number | null
+  first_sync_el?: number | null
+  last_sync_el?: number | null
+  el_at_peak_snr?: number | null
+  noise_db?: number | null
+  noise_p10?: number | null
+  noise_gain?: number | null
+  gain?: number
+  tle_epoch?: number | null
+}
+
+export type SatSkyPoint = { t: number; az: number; el: number; sync: boolean; snr?: number | null }
+
+export type SatCaptureDetail = SatCapture & {
+  sky_track?: SatSkyPoint[]
+  planned_track: SatTrackPoint[]
+  pass?: { aos?: number; tca?: number; los?: number; max_el?: number; aos_az?: number; los_az?: number; clear_s?: number }
+  image_list: { rel: string; product: string; bytes: number; w: number | null; h: number | null }[]
+  products: Record<string, number>
+  files: { name: string; bytes: number }[]
+  cadu_bytes: number
+  samples?: number
+  viterbi_sync_n?: number
+  deframer_sync_n?: number
+  first_sync_ts?: number | null
+  sat_pipeline?: string
+  pipeline_switched_at?: number
+}
+
+export type SatStatGroup = {
+  n: number
+  ok: number
+  locked: number
+  ok_rate: number | null
+  lock_rate: number | null
+  snr_peak_avg: number | null
+}
+
+export type SatStats = {
+  total: SatStatGroup
+  interrupted: number
+  by_verdict: Record<string, number>
+  by_sat: (SatStatGroup & { key: string })[]
+  by_gain: (SatStatGroup & { key: number })[]
+  by_pipeline: (SatStatGroup & { key: string })[]
+  by_el: (SatStatGroup & { from: number; to: number })[]
+  suggest_min_el: number | null
+  lowest_ok_max_el: number | null
+  lowest_sync_el: number | null
+  noise: { n: number; avg_db: number | null; ok_avg_db: number | null }
+  days: { day: string; n: number; ok: number }[]
+  best: { dir: string; name?: string; start?: number; snr_peak: number; max_el?: number | null; images: number }[]
+}
+
+export type SatCapture = SatCaptureSummary & {
   dir: string
   sat?: string
   name?: string
@@ -789,10 +852,19 @@ export const api = {
     j<ObsMessage[]>(`/api/obs/${src}/messages${logQuery(f)}`),
   obsStats: (src: ObsSource) => j<ObsStats>(`/api/obs/${src}/stats`),
   rds: () => j<{ rds: Rds; log: string[] }>('/api/rds'),
-  satPasses: (refresh = false) =>
-    j<{ passes: SatPass[]; sats: SatInfo[]; agenda: Agenda; log: string[]; live: SatLive | null }>(
-      `/api/sat/passes${refresh ? '?refresh=true' : ''}`,
-    ),
+  satPasses: (refresh = false, hours = 48) =>
+    j<{
+      passes: SatPass[]
+      sats: SatInfo[]
+      agenda: Agenda
+      log: string[]
+      live: SatLive | null
+      hours?: number
+      tle_epochs?: Record<string, number>
+    }>(`/api/sat/passes?hours=${hours}${refresh ? '&refresh=true' : ''}`),
+  satCapture: (dir: string) => j<SatCaptureDetail>(`/api/sat/captures/${encodeURIComponent(dir)}`),
+  satStats: () => j<SatStats>('/api/sat/stats'),
+  satStatsCsvUrl: () => '/api/sat/stats.csv',
   satTrack: (id: string) => j<SatTrack>(`/api/sat/passes/${encodeURIComponent(id)}/track`),
   satNow: () => j<{ sats: SatNow[]; ts: number }>('/api/sat/now'),
   satSkyQuality: () => j<SkyQuality>('/api/sat/sky-quality'),

@@ -98,7 +98,7 @@ The 433.92 MHz ISM band carries home weather stations, thermometers, tyre pressu
 
 #### Satellite images (Meteor-M)
 
-The Russian Meteor-M weather satellites transmit live images of the Earth in LRPT format on 137.9 MHz. Urutau computes the passes for the next 48 hours from the orbits published by CelesTrak, with time, duration, maximum elevation and path. Captures are decoded by [SatDump](https://github.com/SatDump/SatDump) and shown in the panel. During the pass you see live and peak SNR; when it ends, each capture gets a verdict:
+The Russian Meteor-M weather satellites transmit live images of the Earth in LRPT format on 137.9 MHz. Urutau computes the passes 2, 7 or 14 days ahead from the orbits published by CelesTrak, with time, duration, maximum elevation and path. Captures are decoded by [SatDump](https://github.com/SatDump/SatDump) and shown in the panel. During the pass you see live and peak SNR; when it ends, each capture gets a verdict:
 
 | Verdict | Meaning |
 |---|---|
@@ -111,6 +111,8 @@ The Russian Meteor-M weather satellites transmit live images of the Earth in LRP
 The default LRPT pipeline is **auto**: it starts at 72k and, if after about two minutes SNR is high without sync, switches to 80k for the rest of the pass. Empty captures can be deleted from the panel. The [schedule](#schedule) automatically captures every pass above a minimum elevation and returns the receiver to the previous mode afterwards.
 
 Buildings, hills and walls block part of the sky. Under **Horizon obstructions** you describe each one as an azimuth sector blocked up to some elevation (for example, `60-120:40` for a building to the east that covers the sky up to 40°). The pass table then shows how long each pass stays in clear sky, and the schedule skips passes that are almost entirely behind obstructions (the minimum is adjustable, 2 minutes by default). Each capture also records the satellite position at every decoder status line, with or without sync, and the sky plot shows these points accumulated: after a few passes, the real shape of what the antenna can see emerges.
+
+Each recorded pass also keeps the SNR and lock state at every point of its track, the predicted geometry and a noise floor measured just before SatDump starts (3 s of `rtl_power`, switch off with `sat_noise_probe`). **Details** opens the pass with the predicted arc, the points where it locked and SNR and elevation charts over time. The **Capture statistics** panel shows the success rate by maximum-elevation band, satellite, gain and pipeline, suggests a minimum elevation from your own history and exports everything as CSV. The pass list also has a calendar view, one row per day.
 
 Each capture also produces a version with lost lines filled in by interpolation ("MSU-MR (Filled)") and images of the MSA, 221 and 124 composites projected on a map of the station's region, at about 1.4 km per pixel. Both options are in the Satellites tab. In the gallery, **Download all (ZIP)** downloads the whole pass and **Reprocess** redoes the images from the recorded data with the current options.
 

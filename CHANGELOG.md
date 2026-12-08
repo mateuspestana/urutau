@@ -2,6 +2,19 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.11.0] - 2026-12-08
+
+### Adicionado
+
+- Satélites: **previsão de 2, 7 ou 14 dias** (`GET /api/sat/passes?hours=`, até 336 h), com a lista agrupada por dia e uma visão de **calendário** (uma linha por dia, cada passagem com a elevação máxima, mais escura quanto mais alta). Acima de 7 dias a tela avisa que o horário pode errar alguns minutos, e avisa também quando o TLE em uso tem mais de 3 dias (a resposta traz a época de cada TLE em `tle_epochs`).
+- Captura: cada ponto do trajeto guarda também o **SNR**; o `capture.json` guarda a geometria prevista da passagem (`pass`), a época do TLE e um **piso de ruído** medido com 3 s de `rtl_power` em 137,4–138,4 MHz logo antes do SatDump, com o ganho da passagem (`noise_db`, `noise_p10`; desliga com `sat_noise_probe`).
+- Galeria: **Detalhes** de cada captura (`GET /api/sat/captures/{dir}`), com arco previsto e pontos registrados no gráfico do céu, gráficos de SNR e de elevação no tempo com as faixas onde o decodificador travou, fração do trajeto travada, elevações em que travou, piso de ruído, imagens com produto, dimensões e tamanho, e o tamanho do `.cadu`. A linha de cada captura mostra elevação máxima, % do trajeto travado e ruído; capturas antigas ganham esses números a partir do trajeto gravado.
+- **Estatísticas das capturas** (`GET /api/sat/stats`): taxa de imagem e de travamento por faixa de elevação máxima, satélite, ganho e pipeline, menor elevação com imagem e em que travou, piso de ruído médio, capturas por dia, melhores passagens e uma sugestão de elevação mínima tirada do próprio histórico. **Exportar histórico (CSV)** em `GET /api/sat/stats.csv`.
+
+### Corrigido
+
+- O visualizador de imagens da galeria ficava por baixo do cabeçalho fixo; agora abre por cima de tudo.
+
 ## [0.10.1] - 2026-12-08
 
 ### Adicionado

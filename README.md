@@ -100,7 +100,7 @@ Na faixa ISM de 433,92 MHz operam estações meteorológicas domésticas, termô
 
 #### Imagens de satélite (Meteor-M)
 
-Os satélites meteorológicos russos Meteor-M transmitem imagens da Terra em tempo real no formato LRPT, em 137,9 MHz. O Urutau calcula as passagens das próximas 48 horas a partir das órbitas publicadas pelo CelesTrak, com horário, duração, elevação máxima e trajetória. As capturas são decodificadas pelo [SatDump](https://github.com/SatDump/SatDump) e ficam disponíveis no próprio painel. Durante a passagem aparecem SNR ao vivo e pico; ao terminar, cada captura recebe um veredito:
+Os satélites meteorológicos russos Meteor-M transmitem imagens da Terra em tempo real no formato LRPT, em 137,9 MHz. O Urutau calcula as passagens de 2, 7 ou 14 dias à frente a partir das órbitas publicadas pelo CelesTrak, com horário, duração, elevação máxima e trajetória. As capturas são decodificadas pelo [SatDump](https://github.com/SatDump/SatDump) e ficam disponíveis no próprio painel. Durante a passagem aparecem SNR ao vivo e pico; ao terminar, cada captura recebe um veredito:
 
 | Veredito | Significado |
 |---|---|
@@ -113,6 +113,8 @@ Os satélites meteorológicos russos Meteor-M transmitem imagens da Terra em tem
 O pipeline LRPT padrão é **auto**: começa em 72k e, se após cerca de dois minutos houver SNR alto sem sincronismo, troca para 80k pelo restante da passagem. Capturas vazias podem ser apagadas pelo painel. A [agenda](#agenda) captura automaticamente toda passagem acima de uma elevação mínima e devolve o receptor ao modo anterior ao final.
 
 Prédios, morros e paredes tapam parte do céu. Em **Obstáculos no horizonte** você descreve cada um como um setor de azimute tapado até certa elevação (por exemplo, `60-120:40` para um prédio a leste que cobre o céu até 40°). A tabela de passagens passa a mostrar quanto tempo cada uma fica em céu livre, e a agenda pula as que ficam quase todas atrás dos obstáculos (o mínimo é ajustável, 2 minutos por padrão). Cada captura também registra a posição do satélite em cada linha de status do decodificador, com ou sem sincronismo, e o gráfico do céu mostra esses pontos acumulados: com algumas passagens, aparece o desenho real do que a antena enxerga.
+
+Cada passagem gravada guarda também o SNR e o sincronismo a cada ponto do trajeto, a geometria prevista e um piso de ruído medido logo antes do SatDump começar (3 s de `rtl_power`, desligável com `sat_noise_probe`). **Detalhes** abre a passagem com o arco previsto, os pontos onde travou e os gráficos de SNR e elevação no tempo. O painel **Estatísticas das capturas** mostra a taxa de sucesso por faixa de elevação máxima, satélite, ganho e pipeline, sugere uma elevação mínima a partir do seu histórico e exporta tudo em CSV. A lista de passagens tem também uma visão de calendário, com uma linha por dia.
 
 Cada captura também gera uma versão com as linhas perdidas preenchidas por interpolação ("MSU-MR (Filled)") e imagens dos compostos MSA, 221 e 124 projetadas no mapa da região da estação, a cerca de 1,4 km por pixel. As duas opções ficam na aba Satélites. Na galeria, **Baixar tudo (ZIP)** baixa a passagem inteira e **Reprocessar** refaz as imagens a partir dos dados gravados, com as opções atuais.
 
