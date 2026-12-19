@@ -4,6 +4,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.12.0] - 2026-12-19
+
+### Desempenho e telemetria
+
+- ADS-B e Torre compartilham o fluxo SSE com fallback HTTP. O registro reutiliza a coleta do ultrafeeder.
+- Resumos leves de alcance e visão geral, telemetria horária de até sete dias, módulos e idiomas sob demanda.
+- O índice em positions(ts) é criado na primeira inicialização. Em bancos grandes, aguarde a conclusão.
+
 ## [0.11.1] - 2026-12-19
 
 - O painel indica recuperação e desconexão USB. Em dual, recuperar ADS-B preserva o outro receptor.

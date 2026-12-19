@@ -5,10 +5,11 @@ import '@fontsource-variable/jetbrains-mono'
 import App from './App.tsx'
 import { LangProvider } from './LangProvider'
 import { AuthProvider } from './useAuth'
-import { t } from './i18n'
+import { t, lang, loadLanguage, setCurrentLang } from './i18n'
 import './index.css'
 
-createRoot(document.getElementById('root')!).render(
+void loadLanguage(lang()).catch(() => setCurrentLang('pt')).then(() =>
+  createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <LangProvider>
       <AuthProvider>
@@ -16,7 +17,7 @@ createRoot(document.getElementById('root')!).render(
       </AuthProvider>
     </LangProvider>
   </StrictMode>,
-)
+))
 
 /** PWA: só em contexto seguro (HTTPS / localhost). Sem Workbox — ver public/sw.js. */
 function registerServiceWorker() {

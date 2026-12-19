@@ -15,6 +15,7 @@ const PERIODS: { label: string; seconds: number | null }[] = [
 const PAGE = 100
 
 type Props = {
+  visible: boolean
   onShowTrack: (t: { id: number; label: string; points: TrackPoint[] } | null) => void
   trackId: number | null
   flash: (msg: string) => void
@@ -41,7 +42,7 @@ function fmtBytes(n: number): string {
   return t('{n} MB', { n: fmtNum(n / 1024 / 1024, 1) })
 }
 
-export function FlightLog({ onShowTrack, trackId, flash }: Props) {
+export function FlightLog({ visible, onShowTrack, trackId, flash }: Props) {
   const [period, setPeriod] = useState<number | null>(86400)
   const [q, setQ] = useState('')
   const [offset, setOffset] = useState(0)
@@ -71,10 +72,11 @@ export function FlightLog({ onShowTrack, trackId, flash }: Props) {
   }, [filter, offset])
 
   useEffect(() => {
+    if (!visible) return
     load()
     const t = setInterval(load, 10_000)
     return () => clearInterval(t)
-  }, [load])
+  }, [load, visible])
 
   useEffect(() => {
     if (showEvents) api.logEvents(50).then(setEvents).catch(() => {})

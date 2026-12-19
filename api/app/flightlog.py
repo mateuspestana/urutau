@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS positions (
   alt INTEGER, gs REAL, track REAL, rssi REAL, km REAL
 );
 CREATE INDEX IF NOT EXISTS ix_positions_sighting ON positions(sighting_id, ts);
+CREATE INDEX IF NOT EXISTS ix_positions_ts ON positions(ts);
 CREATE TABLE IF NOT EXISTS station_events (
   ts REAL NOT NULL,
   kind TEXT NOT NULL,
@@ -326,3 +327,18 @@ def current_trail(hex_id: str) -> dict[str, Any]:
             "SELECT ts, lat, lon, alt, gs, track FROM positions WHERE sighting_id=? ORDER BY ts", (row["id"],)
         ).fetchall()
         return {"sighting_id": row["id"], "points": [dict(p) for p in pts]}
+
+
+def telemetry(hours: int = 24) -> list[dict[str, Any]]:
+    """Aeronaves com posição registrada, por hora UTC. Lacunas ficam sem amostra."""
+    start = (int(time.time()) // 3600 - hours + 1) * 3600
+    with _lock:
+        rows = _db().execute(
+            """SELECT CAST(p.ts / 3600 AS INTEGER) * 3600 AS hour,
+                      count(DISTINCT s.hex) AS aircraft, max(p.km) AS km, avg(p.rssi) AS rssi
+               FROM positions p JOIN sightings s ON s.id=p.sighting_id
+               WHERE p.ts >= ? GROUP BY hour ORDER BY hour""", (start,)
+        ).fetchall()
+    by_hour = {r["hour"]: dict(r) for r in rows}
+    return [by_hour.get(ts, dict(hour=ts, aircraft=None, km=None, rssi=None))
+            for ts in range(start, start + hours * 3600, 3600)]

@@ -9,6 +9,7 @@ import { fmtNum, locale, markApi, t, tn } from './i18n'
 import { useAuth } from './useAuth'
 
 type Props = {
+  aircraft: Aircraft[]
   status: StationStatus | null
   busy: boolean
   visible: boolean
@@ -38,10 +39,9 @@ function matchMsg(ac: Aircraft | null, m: DatalinkMsg): boolean {
   return false
 }
 
-export function Tower({ status, busy, visible, center, run, onExit }: Props) {
+export function Tower({ aircraft, status, busy, visible, center, run, onExit }: Props) {
   const { canControl } = useAuth()
   const locked = busy || !canControl
-  const [aircraft, setAircraft] = useState<Aircraft[]>([])
   const [msgs, setMsgs] = useState<DatalinkMsg[]>([])
   const [sel, setSel] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -55,15 +55,6 @@ export function Tower({ status, busy, visible, center, run, onExit }: Props) {
   const acarsOn = mode === 'acars' || mode === 'vdl2'
   const dual = Boolean(status?.dual)
 
-  const loadAc = useCallback(async () => {
-    try {
-      const d = await api.aircraft()
-      setAircraft(d.aircraft || [])
-    } catch {
-      /* API fora */
-    }
-  }, [])
-
   const loadDl = useCallback(async () => {
     try {
       const r = await api.datalink({ limit: KEEP })
@@ -76,9 +67,7 @@ export function Tower({ status, busy, visible, center, run, onExit }: Props) {
 
   useEffect(() => {
     if (!visible) return
-    loadAc()
     loadDl()
-    const a = setInterval(loadAc, 1000)
     const d = setInterval(async () => {
       try {
         if (!lastId.current) {
@@ -100,11 +89,10 @@ export function Tower({ status, busy, visible, center, run, onExit }: Props) {
     const tick = setInterval(() => setNow(Date.now()), 1000)
     return () => {
       clearInterval(c)
-      clearInterval(a)
       clearInterval(d)
       clearInterval(tick)
     }
-  }, [visible, loadAc, loadDl])
+  }, [visible, loadDl])
 
   useEffect(() => {
     if (!visible) return

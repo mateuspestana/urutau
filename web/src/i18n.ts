@@ -12,11 +12,6 @@
  * confere se todo idioma tem todas.
  */
 import { createContext, useContext } from 'react'
-import en from './locales/en'
-import es from './locales/es'
-import fr from './locales/fr'
-import ru from './locales/ru'
-
 export type Lang = 'pt' | 'en' | 'es' | 'fr' | 'ru'
 type Plural = Partial<Record<Intl.LDMLPluralRule, string>>
 export type Dict = Record<string, string | Plural>
@@ -29,7 +24,11 @@ export const LANGS: { id: Lang; name: string }[] = [
   { id: 'ru', name: 'Русский' },
 ]
 const LOCALE: Record<Lang, string> = { pt: 'pt-BR', en: 'en-US', es: 'es-ES', fr: 'fr-FR', ru: 'ru-RU' }
-const DICTS: Record<Exclude<Lang, 'pt'>, Dict> = { en, es, fr, ru }
+const DICTS: Record<Exclude<Lang, 'pt'>, Dict> = { en: {}, es: {}, fr: {}, ru: {} }
+export async function loadLanguage(lang: Lang) {
+  if (lang === 'pt') return
+  DICTS[lang] = (await import(`./locales/${lang}.ts`)).default
+}
 const STORE_KEY = 'urutau-lang'
 
 function initialLang(): Lang {

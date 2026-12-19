@@ -1,4 +1,5 @@
 // Autor: Matheus C. Pestana
+export type HourSample = { hour: number; aircraft: number | null; km: number | null; rssi: number | null }
 export type StationStatus = {
   usb_recovery?: { state: 'ok' | 'recovering' | 'disconnected'; attempts: number; resets: number; since: number; detail: string }
   mode: string
@@ -799,6 +800,9 @@ export const api = {
       body: JSON.stringify({ password }),
     }),
   authLogout: () => j<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  telemetry: (hours = 24) => j<HourSample[]>(`/api/telemetry?hours=${hours}`),
+  overview: () => j<{log: LogStats; recent: Sighting[]; events: StationEvent[]; dec: Record<ObsSource, ObsStats>; dl: DatalinkStats}>('/api/overview'),
+  rangeTotals: () => j<Pick<RangeSummary, 'max_km' | 'sectors_hit'>>('/api/range/summary'),
   status: () => j<StationStatus>('/api/status'),
   setMode: (body: {
     mode: string

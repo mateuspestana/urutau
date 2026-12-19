@@ -174,7 +174,7 @@ export function AdsbMap({
   // --- camada estática: receptor, anéis, alcance, marcadores, trilha do registro
   useEffect(() => {
     const layer = staticRef.current
-    if (!ready || !layer) return
+    if (!visible || !ready || !layer) return
     layer.clearLayers()
 
     if (showRings) {
@@ -241,7 +241,7 @@ export function AdsbMap({
         .bindPopup(`<strong>${track.label}</strong> · ${t('registro')}<br/>${last.km ?? '?'} km · alt ${last.alt ?? '?'}`)
         .addTo(layer)
     }
-  }, [ready, center, showRings, showRangeOutline, showRangeFirst, showRangeLast, rangeOutline, rangeRawOutline, rangeView, firstContacts, lastContacts, markers, track])
+  }, [ready, visible, center, showRings, showRangeOutline, showRangeFirst, showRangeLast, rangeOutline, rangeRawOutline, rangeView, firstContacts, lastContacts, markers, track])
 
   // enquadra a trilha do registro só quando ela muda
   useEffect(() => {
@@ -254,7 +254,7 @@ export function AdsbMap({
   // --- trilhas ao vivo
   useEffect(() => {
     const layer = trailRef.current
-    if (!ready || !layer || !trails) return
+    if (!visible || !ready || !layer || !trails) return
     layer.clearLayers()
     if (showAllTrails) {
       for (const [hex, pts] of trails) {
@@ -266,12 +266,12 @@ export function AdsbMap({
       const pts = trails.get(selectedHex)
       if (pts) drawTrail(layer, pts, 3.5, true)
     }
-  }, [ready, trails, showAllTrails, selectedHex])
+  }, [ready, visible, trails, showAllTrails, selectedHex])
 
   // --- aeronaves: atualiza marcadores no lugar (sem recriar tudo a cada poll)
   useEffect(() => {
     const layer = acLayerRef.current
-    if (!ready || !layer) return
+    if (!visible || !ready || !layer) return
     const seen = new Set<string>()
     const noPos = aircraft.filter((a) => a.noPos)
     const noPosIdx = new Map(noPos.map((a, i) => [a.hex, i]))
@@ -352,7 +352,7 @@ export function AdsbMap({
       const a = aircraft.find((x) => x.hex === selectedHex && !x.noPos)
       if (a) mapRef.current?.panTo([a.lat!, a.lon!], { animate: true })
     }
-  }, [ready, aircraft, selectedHex, showLabels, follow, center])
+  }, [ready, visible, aircraft, selectedHex, showLabels, follow, center])
 
   return <div ref={divRef} className="adsb-map" />
 }

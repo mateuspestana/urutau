@@ -9,7 +9,7 @@ import { ago } from './decoderUtil'
 
 type Props = {
   status: StationStatus | null
-  range: RangeSummary | null
+  range: Pick<RangeSummary, 'max_km' | 'sectors_hit'> | null
   adsb: AdsbSummary | null
   audio: PcmAudio
   goto: (tab: string) => void
@@ -29,13 +29,18 @@ export function Overview({ status, range, adsb, audio, goto, visible }: Props) {
 
   useEffect(() => {
     if (!visible) return
+    let cancelled = false
     const load = () => {
-      api.logStats().then(setLog).catch(() => {})
-      api.log({ limit: 12 }).then((r) => setRecent(r.items)).catch(() => {})
-      api.logEvents(8).then(setEvents).catch(() => {})
-      for (const src of ['ais', 'aprs', 'ism', 'sonde'] as ObsSource[])
-        api.obsStats(src).then((st) => setDec((d) => ({ ...d, [src]: st }))).catch(() => {})
-      api.datalinkStats().then(setDl).catch(() => {})
+      api.overview().then((r) => {
+        if (cancelled) return
+        setLog(r.log)
+        setRecent(r.recent)
+        setEvents(r.events)
+        setDec(r.dec)
+        setDl(r.dl)
+      }).catch(() => {})
+    }
+    const forecasts = () => {
       api
         .satPasses()
         .then((r) => setNextPass(r.passes.find((p) => p.kind === 'lrpt' && p.max_el >= r.agenda.sat_min_el && !p.blocked) || null))
@@ -46,8 +51,14 @@ export function Overview({ status, range, adsb, audio, goto, visible }: Props) {
         .catch(() => {})
     }
     load()
-    const id = setInterval(load, 10_000)
-    return () => clearInterval(id)
+    forecasts()
+    const id = setInterval(load, 30_000)
+    const slow = setInterval(forecasts, 300_000)
+    return () => {
+      cancelled = true
+      clearInterval(id)
+      clearInterval(slow)
+    }
   }, [visible])
 
   const uf = status?.ultrafeeder

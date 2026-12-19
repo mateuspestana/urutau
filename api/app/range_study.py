@@ -8,9 +8,8 @@ import math
 import time
 from typing import Any
 
-import httpx
-
-from . import aircraftdb, flightlog, store
+from . import flightlog, store
+from .traffic import traffic
 
 DATA = store.DATA / "range.json"
 BINS = 360  # 1° por setor
@@ -323,6 +322,10 @@ class RangeStudy:
             pts.append({"lat": lat, "lon": lon, "km": round(km, 2), "bearing": i, "raw_km": round(self.polar_max_km[i], 2)})
         return pts
 
+    def totals(self) -> dict[str, Any]:
+        return {"max_km": round(max(self.polar_max_km), 2),
+                "sectors_hit": sum(k > 0 for k in self.polar_max_km)}
+
     def summary(self) -> dict[str, Any]:
         nonzero = [k for k in self.polar_max_km if k > 0]
         cfg = store.load_config()
@@ -354,28 +357,23 @@ async def poll_loop() -> None:
     save_every = 0
     while True:
         try:
-            cfg = store.load_config()
-            base = cfg.get("adsb_url") or "http://ultrafeeder"
-            async with httpx.AsyncClient(timeout=4.0) as client:
-                r = await client.get(f"{base}/data/aircraft.json")
-                if r.status_code == 200:
-                    data = r.json()
-                    aircraft = data.get("aircraft") or []
-                    study.snapshot_aircraft(aircraft)
-                    await aircraftdb.enrich(aircraft, base)  # matrícula/tipo no registro
-                    try:
-                        flightlog.ingest(aircraft, store.receiver())
-                    except Exception as e:  # log não pode derrubar o estudo
-                        print(f"flightlog: {e}", flush=True)
-                    try:
-                        from . import alerts
-                        alerts.on_aircraft(aircraft)
-                    except Exception as e:
-                        print(f"alerts: {e}", flush=True)
-                    save_every += 1
-                    if save_every >= 15:  # ~30s
-                        study.save()
-                        save_every = 0
+            data = await traffic.snapshot()
+            if "error" not in data:
+                aircraft = data.get("aircraft") or []
+                study.snapshot_aircraft(aircraft)
+                try:
+                    flightlog.ingest(aircraft, store.receiver())
+                except Exception as e:  # log não pode derrubar o estudo
+                    print(f"flightlog: {e}", flush=True)
+                try:
+                    from . import alerts
+                    alerts.on_aircraft(aircraft)
+                except Exception as e:
+                    print(f"alerts: {e}", flush=True)
+                save_every += 1
+                if save_every >= 15:  # ~30s
+                    study.save()
+                    save_every = 0
         except Exception:
             pass
         await asyncio.sleep(2.0)

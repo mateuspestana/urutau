@@ -1,8 +1,9 @@
 // Autor: Matheus C. Pestana
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api'
 import type { Aircraft, Marker, RangeSummary, TrackPoint, TrailPt } from './api'
-import { AdsbMap } from './AdsbMap'
+import type { Frame } from './live'
+const AdsbMap = lazy(() => import('./AdsbMap').then(m => ({default: m.AdsbMap})))
 import { useStored } from './useStored'
 import { CATEGORY, SQUAWK_EMERG, altColor, altFt, bearing, callsign, distKm, fmt, label, sourceLabel } from './adsb'
 import type { AircraftView } from './adsb'
@@ -23,6 +24,7 @@ type Props = {
   onToggleRangeLast?: () => void
   logTrack: { id: number; label: string; points: TrackPoint[] } | null
   onMapClick: (lat: number, lon: number) => void
+  frame?: Frame
   active: boolean
   visible: boolean
   onSummary?: (s: AdsbSummary) => void
@@ -53,10 +55,13 @@ export function AdsbPanel({
   onToggleRangeLast,
   logTrack,
   onMapClick,
+  frame,
   active,
   visible,
   onSummary,
 }: Props) {
+  const [mapLoaded, setMapLoaded] = useState(visible)
+  if (visible && !mapLoaded) setMapLoaded(true)
   const [aircraft, setAircraft] = useState<Aircraft[]>([])
   const [now, setNow] = useState(0)
   const [msgRate, setMsgRate] = useState(0)
@@ -84,58 +89,50 @@ export function AdsbPanel({
   const lastSnap = useRef(new Map<string, Aircraft>()) // último estado de quem já sumiu
   const lastMsgs = useRef<{ n: number; t: number } | null>(null)
 
-  const poll = useCallback(async () => {
-    try {
-      const d = await api.aircraft()
-      const t = d.now || Date.now() / 1000
-      const list = d.aircraft || []
-      if (lastMsgs.current && t > lastMsgs.current.t && d.messages >= lastMsgs.current.n) {
-        const r = (d.messages - lastMsgs.current.n) / (t - lastMsgs.current.t)
-        setMsgRate((old) => old * 0.6 + r * 0.4)
-      }
-      lastMsgs.current = { n: d.messages, t }
-      let changed = false
-      for (const a of list) {
-        lastSnap.current.set(a.hex, a)
-        if (a.lat == null || a.lon == null || (a.seen_pos ?? 0) > 15) continue
-        const ts = t - (a.seen_pos ?? 0)
-        posCache.current.set(a.hex, { ...a, ts })
-        const tr = trails.current.get(a.hex) || []
-        const last = tr[tr.length - 1]
-        if (!last || last.lat !== a.lat || last.lon !== a.lon) {
-          tr.push({ ts, lat: a.lat, lon: a.lon, alt: altFt(a) })
-          if (tr.length > TRAIL_MAX) tr.splice(0, tr.length - TRAIL_MAX)
-          trails.current.set(a.hex, tr)
-          changed = true
-        }
-      }
-      for (const [hex, tr] of trails.current) {
-        if (t - tr[tr.length - 1].ts > TRAIL_IDLE_S) {
-          trails.current.delete(hex)
-          changed = true
-        }
-      }
-      for (const [hex, p] of posCache.current) if (t - p.ts > STALE_POS_S) posCache.current.delete(hex)
-      if (changed) setTrailVer((v) => v + 1)
-      setAircraft(list)
-      setNow(t)
-    } catch {
-      /* ultrafeeder parado */
+  useEffect(() => {
+    if (!frame) return
+    const d = frame
+    const t = d.now || Date.now() / 1000
+    const list = d.aircraft || []
+    if (lastMsgs.current && t > lastMsgs.current.t && d.messages >= lastMsgs.current.n) {
+      const r = (d.messages - lastMsgs.current.n) / (t - lastMsgs.current.t)
+      setMsgRate((old) => old * 0.6 + r * 0.4)
     }
-  }, [])
+    lastMsgs.current = { n: d.messages, t }
+    let changed = false
+    for (const a of list) {
+      lastSnap.current.set(a.hex, a)
+      if (a.lat == null || a.lon == null || (a.seen_pos ?? 0) > 15) continue
+      const ts = t - (a.seen_pos ?? 0)
+      posCache.current.set(a.hex, { ...a, ts })
+      const tr = trails.current.get(a.hex) || []
+      const last = tr[tr.length - 1]
+      if (!last || last.lat !== a.lat || last.lon !== a.lon) {
+        tr.push({ ts, lat: a.lat, lon: a.lon, alt: altFt(a) })
+        if (tr.length > TRAIL_MAX) tr.splice(0, tr.length - TRAIL_MAX)
+        trails.current.set(a.hex, tr)
+        changed = true
+      }
+    }
+    for (const [hex, tr] of trails.current) {
+      if (t - tr[tr.length - 1].ts > TRAIL_IDLE_S) {
+        trails.current.delete(hex)
+        changed = true
+      }
+    }
+    for (const [hex, p] of posCache.current) if (t - p.ts > STALE_POS_S) posCache.current.delete(hex)
+    if (changed) setTrailVer((v) => v + 1)
+    setAircraft(list)
+    setNow(t)
+  }, [frame])
 
   useEffect(() => {
-    poll()
-    const id = setInterval(poll, active ? 1000 : 5000)
-    return () => clearInterval(id)
-  }, [poll, active])
-
-  useEffect(() => {
+    if (!visible) return
     const load = () => api.stats().then(setStats).catch(() => {})
     load()
     const id = setInterval(load, 15000)
     return () => clearInterval(id)
-  }, [])
+  }, [visible])
 
   // trilha do servidor (registro SQLite) ao selecionar: completa o que o navegador não viu
   useEffect(() => {
@@ -365,7 +362,7 @@ export function AdsbPanel({
 
       <div className="adsb-layout">
         <div className="map-wrap">
-          <AdsbMap
+          {mapLoaded && <Suspense fallback={null}><AdsbMap
             center={center}
             aircraft={view}
             markers={markers}
@@ -387,7 +384,7 @@ export function AdsbPanel({
             follow={follow}
             onMapClick={onMapClick}
             visible={visible}
-          />
+          /></Suspense>}
         </div>
 
         <div className="adsb-side">

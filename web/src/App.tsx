@@ -1,5 +1,6 @@
 // Autor: Matheus C. Pestana
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useForeground, useTraffic } from './live'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from './api'
 import type {
@@ -13,28 +14,14 @@ import type {
 } from './api'
 import { AdsbPanel } from './AdsbPanel'
 import type { AdsbSummary } from './AdsbPanel'
-import { Graphs } from './Graphs'
 import { NumField } from './NumField'
 import { Overview } from './Overview'
-import { FlightLog } from './FlightLog'
-import { Datalink } from './Datalink'
-import { Ships } from './Ships'
-import { Aprs } from './Aprs'
-import { Sondes } from './Sondes'
-import { Ism } from './Ism'
-import { Sats } from './Sats'
-import { Sstv } from './Sstv'
 import { Health } from './Health'
-import { Schedule } from './Schedule'
 import { AlertsBell, AlertsConfig } from './AlertsBell'
-import { DataPanel } from './DataPanel'
 import type { UpdateInfo } from './api'
 import { RdsCard } from './RdsCard'
 import { useStored } from './useStored'
-import { SpectrumChart } from './SpectrumChart'
-import { SpectrumWaterfall } from './SpectrumWaterfall'
 import type { SpecRow } from './SpectrumWaterfall'
-import { AudioScope } from './AudioScope'
 import { findPeaks } from './dsp'
 import { usePcmAudio } from './useAudio'
 import './App.css'
@@ -45,8 +32,23 @@ import { fmtBytes } from './decoderUtil'
 import { fmtDate, fmtNum, LANGS, markApi, t, tApi, tn, useLang } from './i18n'
 import type { Lang } from './i18n'
 import { Login } from './Login'
-import { Tower } from './Tower'
 import { useAuth } from './useAuth'
+
+const Graphs = lazy(() => import('./Graphs').then(m => ({ default: m.Graphs })))
+const FlightLog = lazy(() => import('./FlightLog').then(m => ({ default: m.FlightLog })))
+const Datalink = lazy(() => import('./Datalink').then(m => ({ default: m.Datalink })))
+const Ships = lazy(() => import('./Ships').then(m => ({ default: m.Ships })))
+const Aprs = lazy(() => import('./Aprs').then(m => ({ default: m.Aprs })))
+const Sondes = lazy(() => import('./Sondes').then(m => ({ default: m.Sondes })))
+const Ism = lazy(() => import('./Ism').then(m => ({ default: m.Ism })))
+const Sats = lazy(() => import('./Sats').then(m => ({ default: m.Sats })))
+const Sstv = lazy(() => import('./Sstv').then(m => ({ default: m.Sstv })))
+const Schedule = lazy(() => import('./Schedule').then(m => ({ default: m.Schedule })))
+const DataPanel = lazy(() => import('./DataPanel').then(m => ({ default: m.DataPanel })))
+const SpectrumChart = lazy(() => import('./SpectrumChart').then(m => ({ default: m.SpectrumChart })))
+const SpectrumWaterfall = lazy(() => import('./SpectrumWaterfall').then(m => ({ default: m.SpectrumWaterfall })))
+const AudioScope = lazy(() => import('./AudioScope').then(m => ({ default: m.AudioScope })))
+const Tower = lazy(() => import('./Tower').then(m => ({ default: m.Tower })))
 
 const PRESETS_FM = [90.3, 94.1, 98.1, 99.3, 101.3, 103.3, 105.1]
 const PRESETS_AIR = [118.3, 119.0, 119.3, 119.35, 120.1, 120.75, 121.5, 122.8]
@@ -148,6 +150,11 @@ export default function App() {
   const [logTrack, setLogTrack] = useState<{ id: number; label: string; points: TrackPoint[] } | null>(null)
   const audio = usePcmAudio()
   const [tab, setTab] = useState(tabFromHash)
+  const foreground = useForeground()
+  const enabled = authReady && (!authRequired || !!role) && foreground
+  const [visited, setVisited] = useState(() => new Set([tab]))
+  if (!visited.has(tab)) setVisited(new Set([...visited, tab]))
+  const [totals, setTotals] = useState<Pick<RangeSummary, 'max_km' | 'sectors_hit'> | null>(null)
   const [lastDecod, setLastDecod] = useStored('last-decod', 'datalink')
   const inDecod = DECOD.some((d) => d.id === tab)
   const [adsbSummary, setAdsbSummary] = useState<AdsbSummary | null>(null)
@@ -185,13 +192,7 @@ export default function App() {
     setMarkers(await api.markers())
   }, [])
 
-  const refreshRange = useCallback(async () => {
-    try {
-      setRange(await api.range())
-    } catch {
-      /* ignore */
-    }
-  }, [])
+  const frame = useTraffic(enabled, !!status?.ultrafeeder?.running, refresh)
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -203,19 +204,36 @@ export default function App() {
   }, [theme])
 
   useEffect(() => {
+    if (!enabled) return
     refresh()
-    refreshMarkers()
-    refreshRange()
-    api.spectrumLatest().then((r) => setSpectrum(r.points || [])).catch(() => {})
-  }, [refresh, refreshMarkers, refreshRange])
+    refreshMarkers().catch(() => {})
+    const id = setInterval(refresh, 5000)
+    return () => clearInterval(id)
+  }, [enabled, refresh, refreshMarkers])
 
   useEffect(() => {
-    const t = setInterval(() => {
-      refresh()
-      refreshRange()
-    }, 2500)
-    return () => clearInterval(t)
-  }, [refresh, refreshRange])
+    if (!enabled || !['geral', 'adsb', 'alcance'].includes(tab)) return
+    let cancelled = false
+    const load = async () => {
+      try {
+        if (tab === 'geral') {
+          const summary = await api.rangeTotals()
+          if (!cancelled) setTotals(summary)
+        } else {
+          const data = await api.range()
+          if (!cancelled) setRange(data)
+        }
+      } catch { /* mantém a última medição */ }
+    }
+    load()
+    const id = setInterval(load, 15000)
+    return () => { cancelled = true; clearInterval(id) }
+  }, [enabled, tab])
+
+  useEffect(() => {
+    if (enabled && tab === 'espectro')
+      api.spectrumLatest().then(r => setSpectrum(r.points || [])).catch(() => {})
+  }, [enabled, tab])
 
   useEffect(() => {
     const onHash = () => setTab(tabFromHash())
@@ -718,11 +736,12 @@ export default function App() {
             </button>
           </section>
         )}
-        <Overview status={status} range={range} adsb={adsbSummary} audio={audio} goto={goto} visible={tab === 'geral'} />
+        <Overview status={status} range={totals} adsb={adsbSummary} audio={audio} goto={goto} visible={foreground && tab === 'geral'} />
       </div>
 
       <div className="tab-body tab-adsb" hidden={tab !== 'adsb'}>
         <AdsbPanel
+          frame={frame}
           center={center}
           tar1090Base={tar1090Base}
           address={config?.address}
@@ -736,7 +755,7 @@ export default function App() {
           onToggleRangeLast={() => setShowRangeLast(!showRangeLast)}
           logTrack={logTrack}
           active={Boolean(status?.ultrafeeder?.running)}
-          visible={tab === 'adsb'}
+          visible={foreground && tab === 'adsb'}
           onSummary={setAdsbSummary}
           onMapClick={(lat, lon) =>
             setDraftMarker((d) => ({
@@ -750,14 +769,17 @@ export default function App() {
       </div>
 
       <div className="tab-body tab-torre" hidden={tab !== 'torre'}>
+        {visited.has('torre') && <Suspense fallback={<progress />}>
         <Tower
+          aircraft={frame?.aircraft ?? []}
           status={status}
           busy={busy}
-          visible={tab === 'torre'}
+          visible={foreground && tab === 'torre'}
           center={center}
           run={(m, o) => runMode(m, undefined, o?.gain, o?.freqs)}
           onExit={() => goto(prevTabRef.current && prevTabRef.current !== 'torre' ? prevTabRef.current : 'adsb')}
         />
+        </Suspense>}
       </div>
 
       <div className="tab-body tab-radio" hidden={tab !== 'radio'}>
@@ -818,8 +840,10 @@ export default function App() {
             {t('Para tornar uma frequência padrão, salve em Config.')}
           </p>
         </section>
+        {tab === 'radio' && <Suspense fallback={<progress />}>
         <AudioScope audio={audio} mode={status?.mode} freqMhz={freqNow} flash={flash} />
-        <RdsCard active={status?.mode === 'fm'} visible={tab === 'radio'} />
+        </Suspense>}
+        <RdsCard active={status?.mode === 'fm'} visible={foreground && tab === 'radio'} />
         <section className="panel sched-recs">
           <div className="panel-head">
             <h2>{t('Gravações no servidor')}</h2>
@@ -929,7 +953,9 @@ export default function App() {
           <div className="spec-layout">
             <div>
               {spectrum.length ? (
-                <SpectrumChart points={spectrum} markersMhz={markerMhz} peaks={specPeaks} theme={theme} />
+                tab === 'espectro' && <Suspense fallback={<progress />}>
+        <SpectrumChart points={spectrum} markersMhz={markerMhz} peaks={specPeaks} theme={theme} />
+        </Suspense>
               ) : (
                 <div className="spec-empty">
                   <p>{t('Nenhum scan ainda.')}</p>
@@ -943,7 +969,9 @@ export default function App() {
                   <div className="scope-label">
                     {t('Cascata')} · {tn('{n} scan', '{n} scans', specRows.length)} · {t('mais novo em cima · cor = dB acima do piso de ruído')}
                   </div>
-                  <SpectrumWaterfall rows={specRows} />
+                  {tab === 'espectro' && <Suspense fallback={<progress />}>
+        <SpectrumWaterfall rows={specRows} />
+        </Suspense>}
                 </>
               )}
             </div>
@@ -983,13 +1011,15 @@ export default function App() {
       </div>
 
       <div className="tab-body tab-navios" hidden={tab !== 'navios'}>
+        {visited.has('navios') && <Suspense fallback={<progress />}>
         <Ships
           status={status}
           busy={busy}
-          visible={tab === 'navios'}
+          visible={foreground && tab === 'navios'}
           center={center}
           run={(mode, o) => runMode(mode, o.freq, o.gain, o.freqs)}
         />
+        </Suspense>}
       </div>
 
       {inDecod && (
@@ -1012,55 +1042,69 @@ export default function App() {
         </nav>
       )}
       <div className="tab-body tab-datalink" hidden={tab !== 'datalink'}>
+        {visited.has('datalink') && <Suspense fallback={<progress />}>
         <Datalink
           status={status}
           busy={busy}
-          visible={tab === 'datalink'}
+          visible={foreground && tab === 'datalink'}
           run={(mode, o) => runMode(mode, undefined, o.gain, o.freqs)}
         />
+        </Suspense>}
       </div>
       <div className="tab-body tab-dec" hidden={tab !== 'aprs'}>
-        <Aprs status={status} busy={busy} visible={tab === 'aprs'} center={center} run={(mode, o) => runMode(mode, o.freq, o.gain)} />
+        {visited.has('aprs') && <Suspense fallback={<progress />}>
+        <Aprs status={status} busy={busy} visible={foreground && tab === 'aprs'} center={center} run={(mode, o) => runMode(mode, o.freq, o.gain)} />
+        </Suspense>}
       </div>
       <div className="tab-body tab-dec" hidden={tab !== 'sondas'}>
+        {visited.has('sondas') && <Suspense fallback={<progress />}>
         <Sondes
           status={status}
           busy={busy}
-          visible={tab === 'sondas'}
+          visible={foreground && tab === 'sondas'}
           center={center}
           run={(mode, o) => runMode(mode, undefined, o.gain)}
           flash={flash}
           goto={goto}
         />
+        </Suspense>}
       </div>
       <div className="tab-body tab-dec" hidden={tab !== 'ism'}>
-        <Ism status={status} busy={busy} visible={tab === 'ism'} run={(mode, o) => runMode(mode, undefined, o.gain, o.freqs)} />
+        {visited.has('ism') && <Suspense fallback={<progress />}>
+        <Ism status={status} busy={busy} visible={foreground && tab === 'ism'} run={(mode, o) => runMode(mode, undefined, o.gain, o.freqs)} />
+        </Suspense>}
       </div>
       <div className="tab-body tab-dec" hidden={tab !== 'satelites'}>
+        {visited.has('satelites') && <Suspense fallback={<progress />}>
         <Sats
           status={status}
           busy={busy}
-          visible={tab === 'satelites'}
+          visible={foreground && tab === 'satelites'}
           run={(mode, o) => runMode(mode, undefined, o.gain, undefined, { sat: o.sat, duration: o.duration })}
           flash={flash}
           goto={goto}
         />
+        </Suspense>}
       </div>
 
       <div className="tab-body tab-dec" hidden={tab !== 'sstv'}>
+        {visited.has('sstv') && <Suspense fallback={<progress />}>
         <Sstv
           status={status}
           busy={busy}
-          visible={tab === 'sstv'}
+          visible={foreground && tab === 'sstv'}
           run={(mode, o) => runMode(mode, o.freq, o.gain, undefined, { sat: o.sat, duration: o.duration })}
           listen={() => audio.start()}
           listening={audio.playing}
           flash={flash}
         />
+        </Suspense>}
       </div>
 
       <div className="tab-body" hidden={tab !== 'registro'}>
+        {visited.has('registro') && <Suspense fallback={<progress />}>
         <FlightLog
+          visible={foreground && tab === 'registro'}
           onShowTrack={(t) => {
             setLogTrack(t)
             if (t) goto('adsb')
@@ -1068,15 +1112,18 @@ export default function App() {
           trackId={logTrack?.id ?? null}
           flash={flash}
         />
+        </Suspense>}
       </div>
 
       <div className="tab-body" hidden={tab !== 'agenda'}>
-        <Schedule visible={tab === 'agenda'} flash={flash} />
+        {visited.has('agenda') && <Suspense fallback={<progress />}>
+        <Schedule visible={foreground && tab === 'agenda'} flash={flash} />
+        </Suspense>}
       </div>
 
       <div className="tab-body" hidden={tab !== 'saude'}>
         <Health
-          visible={tab === 'saude'}
+          visible={foreground && tab === 'saude'}
           busy={busy}
           flash={flash}
           onCritical={setHealthCritical}
@@ -1248,7 +1295,9 @@ export default function App() {
       </div>
 
       <div className="tab-body" hidden={tab !== 'graficos'}>
-        <Graphs tar1090Base={tar1090Base} visible={tab === 'graficos'} />
+        {visited.has('graficos') && <Suspense fallback={<progress />}>
+        <Graphs tar1090Base={tar1090Base} visible={foreground && tab === 'graficos'} />
+        </Suspense>}
       </div>
 
       <div className="tab-body tab-config" hidden={tab !== 'config'}>
@@ -1355,7 +1404,9 @@ export default function App() {
 
         <AlertsConfig flash={flash} disabled={noControl} />
 
+        {visited.has('config') && <Suspense fallback={<progress />}>
         <DataPanel config={config} setConfig={setConfig} flash={flash} disabled={noControl} />
+        </Suspense>}
 
         <section id="markers" className="panel">
           <div className="panel-head">

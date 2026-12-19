@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import time
 from contextlib import asynccontextmanager
@@ -41,6 +42,7 @@ from . import (
     tower_cycle,
     update_check,
 )
+from .traffic import traffic
 
 
 @asynccontextmanager
@@ -67,6 +69,11 @@ async def lifespan(_app: FastAPI):
     tower.cancel()
     await rec.stop()
     await sdr.stop_proc()  # não deixa o container da sonda órfão
+    task = range_study.study._task
+    if task:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    await traffic.close()
     range_study.study.save()
     flightlog.log_event("api_stop")
     flightlog.close()
@@ -246,17 +253,46 @@ async def spectrum_latest() -> dict[str, Any]:
 
 @app.get("/api/adsb/aircraft")
 async def adsb_aircraft() -> Any:
-    cfg = store.load_config()
-    base = cfg.get("adsb_url") or "http://ultrafeeder"
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            r = await client.get(f"{base}/data/aircraft.json")
-            r.raise_for_status()
-            data = r.json()
-    except Exception as e:
-        return {"now": 0, "messages": 0, "aircraft": [], "error": str(e)}
-    await aircraftdb.enrich(data.get("aircraft") or [], base)
-    return data
+    return await traffic.snapshot()
+
+
+@app.get("/api/events/stream")
+async def live_events(request: Request, active: bool = True) -> StreamingResponse:
+    async def events():
+        last_mode = None
+        next_frame = 0.0
+        while not auth.auth_required() or auth.role_from_request(request) is not None:
+            mode = sdr.state.mode
+            if mode != last_mode:
+                yield f"event: mode\ndata: {json.dumps(mode)}\n\n"
+                last_mode = mode
+            if time.monotonic() >= next_frame:
+                data = await traffic.snapshot()
+                yield f"event: aircraft\ndata: {json.dumps(data)}\n\n"
+                next_frame = time.monotonic() + (0.9 if active else 4.9)
+            await asyncio.sleep(1)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/range/summary")
+async def range_totals() -> dict[str, Any]:
+    return range_study.study.totals()
+
+
+@app.get("/api/telemetry")
+def telemetry(hours: int = Query(24, ge=1, le=168)) -> list[dict[str, Any]]:
+    return flightlog.telemetry(hours)
+
+
+@app.get("/api/overview")
+def overview() -> dict[str, Any]:
+    return {
+        "log": flightlog.stats(), "recent": flightlog.query(None, None, None, 12, 0)["items"],
+        "events": flightlog.events(8), "dl": datalink.stats(),
+        "dec": {src: obs.stats(src) for src in ("ais", "aprs", "ism", "sonde")},
+    }
 
 
 @app.get("/api/adsb/trail/{hex_id}")
