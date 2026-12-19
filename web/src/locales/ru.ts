@@ -3,6 +3,10 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Posições por altitude": "Позиции по высоте",
+  "Referência": "Эталон",
+  "Salvar referência neste navegador": "Сохранить эталон в этом браузере",
+  "Comparar antenas": "Сравнить антенны",
   "Mapa": "Карта",
   "Carregar período": "Загрузить интервал",
   "Janela incompleta. Reduza o período.": "Неполные данные. Сократите интервал.",

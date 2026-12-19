@@ -176,6 +176,7 @@ export type RangeView = 'smooth' | 'raw' | 'both'
 export type RangeSmoothing = { median_deg: number; sigma_deg: number; gap_deg: number; view: RangeView }
 
 export type RangeSummary = {
+  polar_max_km?: number[]
   receiver: { lat: number | null; lon: number | null; address: string }
   stats: {
     aircraft_tracked: number
@@ -801,6 +802,7 @@ export const api = {
       body: JSON.stringify({ password }),
     }),
   authLogout: () => j<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  coverage: () => j<{feet:number; samples:number; km:number; rssi:number|null}[]>('/api/coverage'),
   replay: (since: number, minutes: number) =>
     j<{points: ReplayPoint[]; truncated: boolean}>(`/api/aircraft/replay?since=${since}&minutes=${minutes}`),
   telemetry: (hours = 24) => j<HourSample[]>(`/api/telemetry?hours=${hours}`),

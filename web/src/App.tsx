@@ -1,4 +1,5 @@
 // Autor: Matheus C. Pestana
+import { Coverage } from './Coverage'
 import { useForeground, useTraffic } from './live'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -1202,6 +1203,7 @@ export default function App() {
               )}
             </p>
           </div>
+          {range && foreground && tab === 'alcance' && <Coverage range={range} />}
           <div className="range-stats">
             <div className="card">
               {t('Máx')}

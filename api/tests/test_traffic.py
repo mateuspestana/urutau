@@ -58,11 +58,12 @@ def test_hourly_gaps_and_unique_aircraft(tmp_path, monkeypatch):
     monkeypatch.setattr(flightlog, "_active", {})
     monkeypatch.setattr(flightlog.time, "time", lambda: 10860)
     for ts in (10810, 10840):
-        flightlog.ingest([{"hex": "abcdef", "lat": 1, "lon": 2, "rssi": -15}], (1, 1), now=ts)
+        flightlog.ingest([{"hex": "abcdef", "lat": 1, "lon": 2, "alt_baro": 6123, "rssi": -15}], (1, 1), now=ts)
     rows = flightlog.telemetry(2)
     assert rows[0]["aircraft"] is None
     assert rows[1]["aircraft"] == 1
     assert rows[1]["rssi"] == -15
+    assert flightlog.coverage()[0]["feet"] == 5000
     replay = flightlog.replay(10810, 10840)
     assert len(replay["points"]) == 1 and not replay["truncated"]
     assert replay["points"][0]["hex"] == "abcdef"

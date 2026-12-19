@@ -3360,3 +3360,8 @@ body:has(.tab-adsb:not([hidden]) .expanded) { overflow: hidden }
   .top { column-gap: 10px }
 }
 .hours-scroll { overflow-x: auto; padding-inline: 2px }
+.coverage { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); gap:var(--gap); align-items:center; margin-block:20px }
+.coverage svg { width:100%; max-height:400px }
+.coverage h3 { margin-top:12px }
+.coverage .row button { height:auto; padding-block:10px; white-space:normal }
+@media(max-width:800px){ .coverage { grid-template-columns:minmax(0,1fr) } }

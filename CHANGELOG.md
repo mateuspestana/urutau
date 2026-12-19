@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.17.0] - 2026-12-19
+
+### Análise de cobertura
+
+- Diagrama polar interativo com medições por azimute, contorno suavizado, referência salva no navegador e alcance e RSSI por altitude nas últimas 24 h.
+
 ## [0.16.0] - 2026-12-19
 
 ### Replay de aeronaves e mapa da Torre

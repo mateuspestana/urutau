@@ -353,3 +353,15 @@ def replay(since: float, until: float) -> dict[str, Any]:
                WHERE p.ts >= ? AND p.ts < ? ORDER BY p.ts LIMIT 20001""", (since, until)
         ).fetchall()
     return {"points": [dict(r) for r in rows[:20000]], "truncated": len(rows) > 20000}
+
+
+def coverage() -> list[dict[str, Any]]:
+    """Posições do último dia, em faixas de cinco mil pés."""
+    with _lock:
+        rows = _db().execute(
+            """SELECT CAST(MAX(alt,0)/5000 AS INTEGER)*5000 AS feet,
+                      count(*) AS samples, max(km) AS km, avg(rssi) AS rssi
+                 FROM positions WHERE ts >= ? AND alt IS NOT NULL AND km IS NOT NULL
+                 GROUP BY feet ORDER BY feet""", (time.time() - 86400,)
+        ).fetchall()
+    return [dict(r) for r in rows]
