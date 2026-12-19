@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.20.0] - 2026-12-19
+
+### Monitor de rádio
+
+- Salve canais da banda ativa e percorra-os a cada 10 s enquanto a aba estiver em primeiro plano. Mudanças de sessão ou tarefas da agenda bloqueiam a próxima sintonia. Squelch na reprodução, download dos últimos 30 s e busca e reprodução de gravações.
+
 ## [0.19.0] - 2026-12-19
 
 ### Análise de espectro

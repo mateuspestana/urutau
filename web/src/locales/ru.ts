@@ -3,6 +3,10 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Buscar gravações": "Поиск записей",
+  "Últimos 30 s": "Последние 30 с",
+  "Varrer canais": "Сканировать каналы",
+  "Salvar canal": "Сохранить канал",
   "Centro": "Центр",
   "Varredura anterior": "Предыдущая развёртка",
   "Ocupação": "Занятость",

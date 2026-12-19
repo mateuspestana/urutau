@@ -126,6 +126,9 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine)
+  const [recQuery, setRecQuery] = useState('')
+  const [channels, setChannels] = useStored<Record<string,number[]>>('channels', {})
+  const [scan, setScan] = useState<number | null>(null)
   const [fmFreq, setFmFreq] = useState(90.3)
   const [fmGain, setFmGain] = useState(40)
   const [airFreq, setAirFreq] = useState(119.3)
@@ -361,6 +364,34 @@ export default function App() {
       setBusy(false)
     }
   }
+
+  const radioMode = status?.mode ?? ''
+  const bank = channels[radioMode] ?? []
+  const tuned = Number(status?.params.freq_mhz)
+  const scanNext = useCallback(async (mode: string, freq: number, started: number) => {
+    setBusy(true)
+    try {
+      const r = await api.setMode({mode, freq_mhz:freq, scan_started_at:started,
+        gain:mode === 'fm' ? fmGain : airGain})
+      setStatus(r.status)
+      setScan(r.ok ? r.status.started_at : null)
+      if (r.ok) {
+        if (mode==='fm') setFmFreq(freq)
+        else setAirFreq(freq)
+        await audio.start()
+      }
+    } catch (e) { setScan(null); flash(String(e)) }
+    finally { setBusy(false) }
+  },[fmGain,airGain,audio.start])
+  useEffect(()=>{
+    if (scan == null || busy) return
+    if (!enabled || tab!=='radio' || audio.recording || !canControl || status?.started_at!==scan || bank.length<2) {
+      setScan(null)
+      return
+    }
+    const id = setTimeout(()=>scanNext(radioMode,bank[(bank.indexOf(tuned)+1)%bank.length],scan),10000)
+    return ()=>clearTimeout(id)
+  },[scan,bank,radioMode,tuned,status?.started_at,tab,enabled,busy,canControl,audio.recording,scanNext])
 
   const saveCfg = async (e: FormEvent) => {
     e.preventDefault()
@@ -844,6 +875,13 @@ export default function App() {
       </div>
 
       <div className="tab-body tab-radio" hidden={tab !== 'radio'}>
+        {['fm','airband'].includes(radioMode) && Number.isFinite(tuned) && <div className="row">
+          <button disabled={bank.includes(tuned)} onClick={()=>setChannels({...channels,[radioMode]:[...bank,tuned]})}>{t('Salvar canal')} · {fmtNum(tuned)} MHz</button>
+          {bank.map(f=><button key={f} onClick={()=>setChannels({...channels,[radioMode]:bank.filter(x=>x!==f)})}>{fmtNum(f)} ×</button>)}
+          <button disabled={locked || bank.length<2 || audio.recording} onClick={()=>setScan(scan == null ? status!.started_at : null)}>
+            {scan == null ? t('Varrer canais')+' · 10 s' : t('Parar')}
+          </button>
+        </div>}
         <section id="radio" className="panel radio-controls">
           <div>
             <div className="panel-head">
@@ -908,6 +946,7 @@ export default function App() {
         <section className="panel sched-recs">
           <div className="panel-head">
             <h2>{t('Gravações no servidor')}</h2>
+            <input type="search" value={recQuery} onChange={e=>setRecQuery(e.target.value)} placeholder={t('Buscar gravações')} aria-label={t('Buscar gravações')} />
             <p>
               {t(
                 'WAV gravados pela agenda (tipo gravação) em /data/rec. Limite {n} GB — as mais antigas saem sozinhas.',
@@ -927,12 +966,13 @@ export default function App() {
                 </tr>
               </thead>
               <tbody>
-                {recordings.map((r) => (
+                {recordings.filter(r=>(r.name+' '+(r.label??'')).toLowerCase().includes(recQuery.toLowerCase())).map((r) => (
                   <tr key={r.name}>
                     <td>
                       <a href={`/api/rec/${encodeURIComponent(r.name)}`} download={r.name}>
                         {r.name}
                       </a>
+                      {!r.recording && <audio controls preload="none" src={`/api/rec/${encodeURIComponent(r.name)}`} />}
                       {r.recording ? <span className="muted"> · {t('gravando')}</span> : null}
                     </td>
                     <td>{r.duration_s != null ? t('{n} s', { n: fmtNum(r.duration_s, 0) }) : '—'}</td>

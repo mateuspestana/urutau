@@ -68,3 +68,12 @@ def test_hourly_gaps_and_unique_aircraft(tmp_path, monkeypatch):
     assert len(replay["points"]) == 1 and not replay["truncated"]
     assert replay["points"][0]["hex"] == "abcdef"
     flightlog.close()
+
+
+def test_scanner_rejects_stale_session():
+    import pytest
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(main.set_mode(main.ModeRequest(mode="fm", scan_started_at=-1)))
+    assert error.value.status_code == 409

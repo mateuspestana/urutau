@@ -810,6 +810,7 @@ export const api = {
   rangeTotals: () => j<Pick<RangeSummary, 'max_km' | 'sectors_hit'>>('/api/range/summary'),
   status: () => j<StationStatus>('/api/status'),
   setMode: (body: {
+    scan_started_at?: number
     mode: string
     freq_mhz?: number
     gain?: number

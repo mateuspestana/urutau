@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { audioWsUrl } from './api'
 import { t } from './i18n'
 
-const RING_SECONDS = 4
+const RING_SECONDS = 30
 const MAX_REC_SECONDS = 300
 
 /**
@@ -22,6 +22,7 @@ export function usePcmAudio() {
   const ctxRef = useRef<AudioContext | null>(null)
   const nextTime = useRef(0)
   const rateRef = useRef(48000)
+  const squelch = useRef(-100)
   const soundRef = useRef(false)
   /** últimas RING_SECONDS de amostras, escrita circular */
   const ringRef = useRef(new Float32Array(48000 * RING_SECONDS))
@@ -119,6 +120,11 @@ export function usePcmAudio() {
 
       const ctx = ctxRef.current
       if (soundRef.current && ctx) {
+        if (squelch.current > -100) {
+          let power = 0
+          for (const sample of f32) power += sample * sample
+          if (10 * Math.log10(power / f32.length) < squelch.current) f32.fill(0)
+        }
         try {
           const ab = ctx.createBuffer(1, f32.length, rateRef.current)
           ab.copyToChannel(f32, 0)
@@ -193,6 +199,19 @@ export function usePcmAudio() {
     return n / rate
   }, [])
 
+  const saveBuffer = () => {
+    if (recordingRef.current) return
+    const ring = ringRef.current
+    const n = Math.min(totalRef.current,ring.length)
+    const samples = new Int16Array(n)
+    const start = (writePosRef.current - n + ring.length) % ring.length
+    for (let i = 0; i < n; i++) samples[i] = ring[(start+i)%ring.length]*32768
+    recRef.current = [samples]
+    recSamplesRef.current = n
+    stopRec('buffer')
+    recSamplesRef.current = 0
+  }
+
   const recSeconds = useCallback(() => recSamplesRef.current / rateRef.current, [])
 
   useEffect(() => () => stop(), [stop])
@@ -206,6 +225,8 @@ export function usePcmAudio() {
     recording,
     startRec,
     stopRec,
+    saveBuffer,
+    squelch,
     recSeconds,
     ringRef,
     writePosRef,

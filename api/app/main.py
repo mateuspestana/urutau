@@ -101,6 +101,7 @@ app.include_router(auth.router)
 
 
 class ModeRequest(BaseModel):
+    scan_started_at: float | None = None
     mode: str
     freq_mhz: float | None = None
     gain: float | None = None
@@ -228,6 +229,11 @@ async def status() -> dict[str, Any]:
 
 @app.post("/api/mode")
 async def set_mode(body: ModeRequest) -> dict[str, Any]:
+    if body.scan_started_at is not None and (
+        schedule.job or sdr.state.started_at != body.scan_started_at
+        or body.mode != sdr.state.mode or body.mode not in ("fm", "airband")
+    ):
+        raise HTTPException(409, "scanner")
     had_job = bool(schedule.job)
     schedule.on_manual_mode_change(body.mode)  # se a agenda tinha tarefa, suprime até o fim da janela
     if had_job:

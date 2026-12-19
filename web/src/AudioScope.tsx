@@ -216,6 +216,13 @@ export function AudioScope({ audio, mode, freqMhz, flash }: Props) {
           <Icon name={audio.soundOn ? 'volume' : 'mute'} />
           {audio.soundOn ? t('Som ligado') : t('Som desligado')}
         </button>
+        <label>Squelch · dBFS
+          <input type="number" min="-100" max="0" defaultValue={audio.squelch.current}
+            onChange={e=>{audio.squelch.current=Math.max(-100,Math.min(0,Number(e.target.value)))}} />
+        </label>
+        <button disabled={audio.recording || !audio.playing} onClick={audio.saveBuffer}>
+          <Icon name="download" />{t('Últimos 30 s')}
+        </button>
         {!audio.recording ? (
           <button type="button" disabled={!audio.playing} onClick={audio.startRec}>
             <Icon name="record" /> {t('Gravar WAV')}
