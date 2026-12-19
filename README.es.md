@@ -13,6 +13,10 @@ El nombre viene del urutaú (*Nyctibius griseus*), un ave que pasa la noche inm�
 
 ![Vista general del panel, con la escala de sintonía arriba](docs/img/visao-geral-en.png)
 
+## Guía rápida
+
+Pruebe la [estación virtual](http://localhost:3090/?demo=1) con espectro y paso de satélite simulados. Abra **Primeros pasos**, use Ctrl+K para buscar o Más en el móvil. El registro reproduce hasta 60 minutos o 20 000 posiciones. Compare la cobertura con una referencia local del navegador, compare capturas y exporte barridos. Experimentos resume las últimas 1–168 horas y guarda las notas en `/data/experiments.db`, visibles para los lectores del panel. La agenda anticipa conflictos en 48 horas, con 0 como prioridad máxima. El primer inicio indexa las posiciones.
+
 ## Motivación
 
 Un receptor RTL-SDR de bajo costo cubre de 24 MHz a 1,7 GHz y capta decenas de servicios distintos. Sin embargo, cada servicio depende de un programa propio, normalmente de línea de comandos, y solo uno de esos programas puede usar el receptor a la vez. No existía una aplicación que reuniera estas herramientas y arbitrara el acceso al receptor. Urutau cubre ese vacío: el usuario elige el modo en el panel y el sistema detiene el proceso anterior, libera el dispositivo USB e inicia el decodificador adecuado.

@@ -53,6 +53,7 @@ export function Login() {
         <button type="submit" className="primary" disabled={busy || !password}>
           {t('Entrar')}
         </button>
+        <a href="?demo=1">{t('Estação virtual')}</a>
       </form>
     </div>
   )

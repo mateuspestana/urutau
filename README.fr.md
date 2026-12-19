@@ -13,6 +13,10 @@ Le nom vient de l’urutau, ou ibijau gris (*Nyctibius griseus*), un oiseau qui 
 
 ![Vue d’ensemble du panneau, avec l’échelle d’accord en haut](docs/img/visao-geral-en.png)
 
+## Démarrage rapide
+
+Essayez la [station virtuelle](http://localhost:3090/?demo=1) avec spectre et passage simulés. Ouvrez **Premiers pas**, utilisez Ctrl+K ou Plus sur mobile. Le journal rejoue jusqu’à 60 minutes ou 20 000 positions. Comparez la couverture à une référence du navigateur, comparez les captures et exportez les balayages. Les expériences résument les 1 à 168 dernières heures et enregistrent les notes dans `/data/experiments.db`, visibles par les lecteurs du tableau. L’agenda prévoit les conflits sur 48 heures, priorité maximale 0. Le premier démarrage indexe les positions.
+
 ## Motivation
 
 Un récepteur RTL-SDR bon marché couvre de 24 MHz à 1,7 GHz et capte des dizaines de services différents. Chaque service dépend toutefois de son propre programme, le plus souvent en ligne de commande, et un seul de ces programmes peut utiliser le récepteur à la fois. Il n’existait aucune application qui réunisse ces outils et arbitre l’accès au récepteur. Urutau comble ce manque : l’utilisateur choisit un mode dans le panneau, et le système arrête le processus précédent, libère le périphérique USB et lance le décodeur approprié.

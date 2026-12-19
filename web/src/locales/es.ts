@@ -3,6 +3,12 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Em Saúde, identifique a antena e meça o ruído antes de comparar instalações.": "En Salud, identifique la antena y mida el ruido antes de comparar instalaciones.",
+  "Teste uma emissora local em FM. A sintonia ocupa o receptor.": "Pruebe una estación FM local. La sintonización ocupa el receptor.",
+  "Confira o USB e os avisos de driver em Saúde.": "Revise el USB y los avisos del controlador en Salud.",
+  "Primeiros passos": "Primeros pasos",
+  "Dados simulados. O receptor real permanece livre.": "Datos simulados. No se usa el receptor real.",
+  "Estação virtual": "Estación virtual",
   "Salvar mesmo assim?": "¿Guardar de todos modos?",
   "Conflitos nas próximas 48 h": "Conflictos en las próximas 48 h",
   "Prioridade (0 = máxima)": "Prioridad (0 = máxima)",

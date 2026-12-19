@@ -293,10 +293,10 @@ export default function App() {
     return () => clearInterval(id)
   }, [tab, loadRecordings])
 
-  const flash = (msg: string) => {
+  const flash = useCallback((msg: string) => {
     setToast(msg)
     setTimeout(() => setToast(''), 4000)
-  }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -368,7 +368,8 @@ export default function App() {
   }
 
   const radioMode = status?.mode ?? ''
-  const bank = channels[radioMode] ?? []
+  const bank = useMemo(() => channels[radioMode] ?? [], [channels, radioMode])
+  const startAudio = audio.start
   const tuned = Number(status?.params.freq_mhz)
   const scanNext = useCallback(async (mode: string, freq: number, started: number) => {
     setBusy(true)
@@ -380,11 +381,11 @@ export default function App() {
       if (r.ok) {
         if (mode==='fm') setFmFreq(freq)
         else setAirFreq(freq)
-        await audio.start()
+        await startAudio()
       }
     } catch (e) { setScan(null); flash(String(e)) }
     finally { setBusy(false) }
-  },[fmGain,airGain,audio.start])
+  },[fmGain,airGain,startAudio,flash])
   useEffect(()=>{
     if (scan == null || busy) return
     if (!enabled || tab!=='radio' || audio.recording || !canControl || status?.started_at!==scan || bank.length<2) {
@@ -830,6 +831,16 @@ export default function App() {
             </button>
           </section>
         )}
+        <details className="panel" open={config ? config.lat == null || config.lon == null : false}>
+          <summary>{t('Primeiros passos')}</summary>
+          <ol>
+            <li><a href="#saude">{t('Confira o USB e os avisos de driver em Saúde.')}</a></li>
+            <li><a href="#config">{t('Definir localização')}</a></li>
+            <li><a href="#radio">{t('Teste uma emissora local em FM. A sintonia ocupa o receptor.')}</a></li>
+            <li><a href="#saude">{t('Em Saúde, identifique a antena e meça o ruído antes de comparar instalações.')}</a></li>
+          </ol>
+          <a href="?demo=1" target="_blank" rel="noreferrer">{t('Estação virtual')}</a>
+        </details>
         <Overview status={status} range={totals} adsb={adsbSummary} audio={audio} goto={goto} visible={foreground && tab === 'geral'} />
       </div>
 

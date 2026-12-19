@@ -8,16 +8,25 @@ import { AuthProvider } from './useAuth'
 import { t, lang, loadLanguage, setCurrentLang } from './i18n'
 import './index.css'
 
-void loadLanguage(lang()).catch(() => setCurrentLang('pt')).then(() =>
-  createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <LangProvider>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </LangProvider>
-  </StrictMode>,
-))
+const demo = new URLSearchParams(location.search).get('demo') === '1'
+void loadLanguage(lang())
+  .catch(() => setCurrentLang('pt'))
+  .then(async () => {
+    const Demo = demo ? (await import('./Demo')).default : null
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <LangProvider>
+          {Demo ? (
+            <Demo />
+          ) : (
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          )}
+        </LangProvider>
+      </StrictMode>,
+    )
+  })
 
 /** PWA: só em contexto seguro (HTTPS / localhost). Sem Workbox — ver public/sw.js. */
 function registerServiceWorker() {
@@ -67,4 +76,4 @@ function registerServiceWorker() {
   })
 }
 
-registerServiceWorker()
+if (!demo) registerServiceWorker()

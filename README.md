@@ -15,6 +15,16 @@ O nome vem do urutau (*Nyctibius griseus*), ave que passa a noite imóvel observ
 
 ![Visão geral do painel, com a escala de sintonia no topo](docs/img/visao-geral-pt.png)
 
+## Guia rápido
+
+Experimente a [estação virtual](http://localhost:3090/?demo=1) com espectro e passagem simulados, sem conectar o receptor. No painel, abra **Primeiros passos**. Use **Ctrl+K** para localizar módulos e **Mais** no celular. O botão de seta recolhe a escala. Expanda para acessar as teclas de modo.
+
+- **Registro** reproduz até 60 minutos de posições por vez (limite de 20 mil). O mapa de densidade conta amostras, e não aeronaves distintas. **Alcance** salva uma referência no navegador. O gráfico por altitude cobre as últimas 24 horas.
+- **Experimentos** resume as últimas 1–168 horas a partir do histórico disponível. Registre antena e condições nas notas. Cada estudo fica em `/data/experiments.db`. A coluna de imagens conta passagens com pelo menos uma imagem. USB conta quedas detectadas. Selecione linhas para comparar, imprimir ou exportar. Não inclua dados privados nas notas, que ficam visíveis a quem lê o painel.
+- **Satélites** compara o SNR por tempo relativo de captura e mostra a proporção de amostras com sincronismo por setor. **Espectro** usa as últimas 60 varreduras na mesma grade. Clique para colocar marcadores. A ocupação mede a fração acima da mediana +8 dB.
+- **Rádio** permite guardar a frequência ativa e alternar entre dois ou mais canais da mesma banda a cada 10 s. O squelch só afeta a reprodução. **Agenda** avisa se houver conflitos previstos nas próximas 48 horas, com prioridade de 0 (maior) a 4 (menor). Em dual o receptor ADS-B continua dedicado.
+- A primeira inicialização cria um índice no registro. A recuperação USB tenta restabelecer o receptor automaticamente. O auxiliar de host para desligar a porta é opcional, somente Linux com systemd, e não é instalado pelo painel.
+
 ## Motivação
 
 Um receptor RTL-SDR de baixo custo cobre de 24 MHz a 1,7 GHz e capta dezenas de serviços diferentes. Cada serviço, porém, depende de um programa próprio, geralmente de linha de comando e em inglês, e apenas um desses programas pode usar o receptor de cada vez. Não havia um aplicativo que reunisse essas ferramentas e arbitrasse o acesso ao receptor. O Urutau preenche essa lacuna: o usuário escolhe o modo no painel, e o sistema encerra o processo anterior, libera o dispositivo USB e inicia o decodificador adequado.

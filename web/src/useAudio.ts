@@ -227,6 +227,7 @@ export function usePcmAudio() {
     stopRec,
     saveBuffer,
     squelch,
+    setSquelch: (db: number) => { squelch.current = Math.max(-100, Math.min(0,db)) },
     recSeconds,
     ringRef,
     writePosRef,

@@ -13,6 +13,10 @@ The name comes from the urutau, or common potoo (*Nyctibius griseus*), a bird th
 
 ![Panel overview, with the tuning scale at the top](docs/img/visao-geral-en.png)
 
+## Quick start
+
+Try the [virtual station](http://localhost:3090/?demo=1) for simulated spectrum and a satellite pass without a receiver. Open **Getting started**, use Ctrl+K to search, or More on mobile. Replay up to 60 minutes or 20,000 positions in the flight log. Compare coverage against a browser-local baseline, compare satellite captures and export spectrum sweeps. Experiments summarize the previous 1–168 hours and store notes in `/data/experiments.db`, visible to all panel readers. Schedule conflicts are previewed over 48 hours, with 0 as highest priority. The first start indexes recorded positions.
+
 ## Motivation
 
 An inexpensive RTL-SDR receiver covers 24 MHz to 1.7 GHz and picks up dozens of different services. Each service, however, needs its own program, usually command-line only, and only one of those programs can use the receiver at a time. There was no application that brought these tools together and arbitrated access to the receiver. Urutau fills that gap: the user picks a mode in the panel, and the system stops the previous process, releases the USB device and starts the right decoder.

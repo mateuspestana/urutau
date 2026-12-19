@@ -26,9 +26,10 @@ export function useTraffic(enabled: boolean, active: boolean, refresh: () => voi
       try {
         const data = await api.aircraft()
         if (!closed && id === generation) setFrame(data)
-      } catch { /* o status sinaliza quando a estação fica offline */ }
-      if (!closed && id === generation)
-        timer = window.setTimeout(() => fallback(id), active ? 1000 : 5000)
+      } catch {
+        /* o status sinaliza quando a estação fica offline */
+      }
+      if (!closed && id === generation) timer = window.setTimeout(() => fallback(id), active ? 1000 : 5000)
     }
     const connect = () => {
       const id = ++generation
@@ -55,7 +56,11 @@ export function useTraffic(enabled: boolean, active: boolean, refresh: () => voi
       source.addEventListener('aircraft', (event) => {
         if (id !== generation || closed) return
         watchdog()
-        try { setFrame(JSON.parse(event.data)) } catch { fail() }
+        try {
+          setFrame(JSON.parse(event.data))
+        } catch {
+          fail()
+        }
       })
       source.onerror = fail
     }

@@ -45,3 +45,8 @@ correções, minor para funcionalidades e sufixos como `-beta.1` para testes.
 Após validar o commit, crie uma tag anotada. Enviar uma tag publica imagens e uma
 release. Envie somente a tag aprovada, nunca todas as tags locais. Tags antigas como
 v0.10.1 e v0.11.0 executariam o workflow antigo, que sobrescreve latest.
+
+Para testar a interface sem conectar um receptor, gere o build em `web` e sirva o resultado com
+`python3 -m http.server 47173 --bind 127.0.0.1 -d dist`. Em outro terminal, dentro de `web`,
+rode `node scripts/smoke.cjs`. A variável `CHROMIUM` aceita o caminho do navegador.
+O teste usa respostas simuladas, verifica cinco larguras e idiomas e confirma que a demonstração não consulta a API.

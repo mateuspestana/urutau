@@ -3,12 +3,13 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api'
 import type { Aircraft, Marker, RangeSummary, TrackPoint, TrailPt } from './api'
 import type { Frame } from './live'
-const AdsbMap = lazy(() => import('./AdsbMap').then(m => ({default: m.AdsbMap})))
 import { useStored } from './useStored'
 import { CATEGORY, SQUAWK_EMERG, altColor, altFt, bearing, callsign, distKm, fmt, label, sourceLabel } from './adsb'
 import type { AircraftView } from './adsb'
 import { Icon } from './Icon'
 import { fmtNum, locale, t, tn } from './i18n'
+
+const AdsbMap = lazy(() => import('./AdsbMap').then(m => ({default: m.AdsbMap})))
 
 type Props = {
   center: [number, number]

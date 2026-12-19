@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.24.0] - 2026-12-19
+
+### Primeiros passos e estação virtual
+
+- Roteiro inicial no painel e demonstração com espectro e passagem simulada em ?demo=1. Documentação em cinco idiomas e teste de navegação em Chromium.
+
 ## [0.23.0] - 2026-12-19
 
 ### Prioridades e conflitos da agenda
