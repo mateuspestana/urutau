@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.19.0] - 2026-12-19
+
+### Análise de espectro
+
+- Ampliação e deslocamento, dois marcadores por clique com diferença em kHz, varredura anterior, máximos, mínimos e CSV. Ocupação é a fração das últimas 60 varreduras compatíveis pelo menos 8 dB acima da mediana de cada uma.
+
 ## [0.18.0] - 2026-12-19
 
 ### Comparação Meteor

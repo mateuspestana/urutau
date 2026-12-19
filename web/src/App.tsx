@@ -233,9 +233,11 @@ export default function App() {
   }, [enabled, tab])
 
   useEffect(() => {
-    if (enabled && tab === 'espectro')
-      api.spectrumLatest().then(r => setSpectrum(r.points || [])).catch(() => {})
-  }, [enabled, tab])
+    let cancelled = false
+    if (enabled && tab === 'espectro' && !spectrum.length)
+      api.spectrumLatest().then(r => { if (!cancelled) setSpectrum(r.points || []) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [enabled, tab, spectrum.length])
 
   useEffect(() => {
     const onHash = () => setTab(tabFromHash())
@@ -398,8 +400,7 @@ export default function App() {
         const same =
           prev &&
           prev.length === r.points.length &&
-          prev[0].mhz === r.points[0].mhz &&
-          prev[prev.length - 1].mhz === r.points[r.points.length - 1].mhz
+          prev.every((point,i) => point.hz === r.points[i].hz)
         return [{ ts: Date.now(), points: r.points }, ...(same ? rows : [])].slice(0, 60)
       })
     }
@@ -1014,7 +1015,7 @@ export default function App() {
             <div>
               {spectrum.length ? (
                 tab === 'espectro' && <Suspense fallback={<progress />}>
-        <SpectrumChart points={spectrum} markersMhz={markerMhz} peaks={specPeaks} theme={theme} />
+        <SpectrumChart rows={specRows} points={spectrum} markersMhz={markerMhz} peaks={specPeaks} theme={theme} />
         </Suspense>
               ) : (
                 <div className="spec-empty">

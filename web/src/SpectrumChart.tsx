@@ -1,6 +1,8 @@
 // Autor: Matheus C. Pestana
-import { useEffect, useRef, useState } from 'react'
+import { useMemo, useEffect, useRef, useState } from 'react'
 import type { SpectrumPoint } from './api'
+import { median } from './dsp'
+import type { SpecRow } from './SpectrumWaterfall'
 import type { Peak } from './dsp'
 import { fmtNum, t } from './i18n'
 
@@ -24,7 +26,57 @@ const fmt = (v: number, d: number) => fmtNum(v, d)
  * rotuladas, menores entre elas, cada pico com a frequência escrita sobre ele e um cursor que lê
  * frequência e nível sob o mouse.
  */
-export function SpectrumChart({ points, markersMhz = [], peaks = [], theme }: Props) {
+export function SpectrumChart({ points, markersMhz = [], peaks = [], theme, rows }: Props & { rows: SpecRow[] }) {
+  const [zoom,setZoom] = useState(1)
+  const [center,setCenter] = useState(50)
+  const [metric,setMetric] = useState('now')
+  const [pins,setPins] = useState<number[]>([])
+  const scans = rows[0]?.points === points ? rows.length : 0
+  const computed = useMemo(() => {
+    if (metric === 'now' || !scans) return points
+    if (metric === 'prev') return rows[1]?.points ?? points
+    const thresholds = metric === 'occ' ? rows.map(row=>median(row.points.map(p=>p.db))+8) : []
+    return points.map((p,i)=>{
+      const values = rows.map(r=>r.points[i].db)
+      const db = metric === 'max' ? Math.max(...values) : metric === 'min' ? Math.min(...values)
+        : 100 * values.filter((v,k)=>v>=thresholds[k]).length / scans
+      return {...p, db}
+    })
+  },[metric,points,rows,scans])
+  const n = Math.min(points.length, Math.max(2,Math.floor(points.length/zoom)))
+  const start = Math.round((points.length-n)*center/100)
+  const view = computed.slice(start,start+n)
+  const occupancy = metric === 'occ' && scans>0
+  const download = () => {
+    const link = document.createElement('a')
+    const text = ['hz,'+(occupancy?'percent':'db'),...view.map(p=>p.hz+','+p.db)].join('\n')
+    link.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}))
+    link.download='urutau-'+metric+'.csv'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  }
+  return <>
+    <div className="row">
+      <select aria-label={t('Espectro')} value={metric} onChange={e=>setMetric(e.target.value)}>
+        <option value="now">{t('agora')}</option>
+        <option disabled={scans<2} value="prev">{t('Varredura anterior')}</option>
+        <option disabled={!scans} value="max">Max hold</option>
+        <option disabled={!scans} value="min">Min hold</option>
+        <option disabled={!scans} value="occ">{t('Ocupação')} · ≥ +8 dB · n={scans}</option>
+      </select>
+      {[1,2,4,8].map(z=><button key={z} className={zoom===z?'on':''} onClick={()=>setZoom(z)}>{z}×</button>)}
+      {zoom>1 && <input type="range" aria-label={t('Centro')} value={center} onChange={e=>setCenter(+e.target.value)}/>}
+      <button onClick={download}>CSV</button>
+    </div>
+    <Plot points={view} markersMhz={[...markersMhz,...pins]} theme={theme} unit={occupancy?'%':'dB'}
+      pin={f=>setPins(old=>[...old.slice(-1),f])}
+      peaks={metric==='now'?peaks.filter(p=>p.mhz>=view[0].mhz && p.mhz<=view[n-1].mhz):[]} />
+    {pins.length>0 && <button onClick={()=>setPins([])}>{pins.map(f=>fmtNum(f,4)).join(' · ')} MHz
+      {pins.length===2 && ' · Δ '+fmtNum(Math.abs(pins[0]-pins[1])*1000,2)+' kHz'} ×</button>}
+  </>
+}
+
+function Plot({ points, markersMhz = [], peaks = [], theme, unit, pin }: Props & {unit:string;pin:(f:number)=>void}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [hover, setHover] = useState<number | null>(null) // px no canvas
   const [fontsReady, setFontsReady] = useState(false)
@@ -54,8 +106,8 @@ export function SpectrumChart({ points, markersMhz = [], peaks = [], theme }: Pr
     const minM = points[0].mhz
     const maxM = points[points.length - 1].mhz
     const dbs = points.map((p) => p.db)
-    const rawMin = Math.min(...dbs)
-    const rawMax = Math.max(...dbs)
+    const rawMin = unit === '%' ? 0 : dbs.reduce((a,b)=>Math.min(a,b),Infinity)
+    const rawMax = unit === '%' ? 100 : dbs.reduce((a,b)=>Math.max(a,b),-Infinity)
     const dStep = niceStep(rawMax - rawMin || 1, 4)
     const minD = Math.floor(rawMin / dStep) * dStep
     const maxD = Math.ceil(rawMax / dStep) * dStep
@@ -94,7 +146,7 @@ export function SpectrumChart({ points, markersMhz = [], peaks = [], theme }: Pr
     ctx.translate(12, PAD.t + plotH / 2)
     ctx.rotate(-Math.PI / 2)
     ctx.textAlign = 'center'
-    ctx.fillText('dB', 0, 0)
+    ctx.fillText(unit, 0, 0)
     ctx.restore()
 
     // régua de frequência
@@ -225,7 +277,7 @@ export function SpectrumChart({ points, markersMhz = [], peaks = [], theme }: Pr
       ctx.beginPath()
       ctx.arc(xx, y(best.db), 3, 0, Math.PI * 2)
       ctx.fill()
-      const label = `${fmt(best.mhz, 3)} MHz · ${fmt(best.db, 1)} dB`
+      const label = `${fmt(best.mhz, 3)} MHz · ${fmt(best.db, 1)} ${unit}`
       ctx.font = font(12, 600)
       const tw = ctx.measureText(label).width + 16
       const lx = Math.min(Math.max(xx - tw / 2, PAD.l), PAD.l + plotW - tw)
@@ -238,12 +290,16 @@ export function SpectrumChart({ points, markersMhz = [], peaks = [], theme }: Pr
       ctx.textBaseline = 'middle'
       ctx.fillText(label, lx + 8, 15)
     }
-  }, [points, markersMhz, peaks, theme, hover, fontsReady])
+  }, [points, markersMhz, peaks, theme, hover, fontsReady, unit])
 
   return (
     <canvas
       ref={ref}
       className="spectrum-canvas"
+      onClick={e=>{
+        const ratio = (e.nativeEvent.offsetX-PAD.l)/(e.currentTarget.clientWidth-PAD.l-PAD.r)
+        if(ratio>=0 && ratio<=1) pin(points[Math.round(ratio*(points.length-1))].mhz)
+      }}
       onMouseMove={(e) => setHover(e.nativeEvent.offsetX)}
       onMouseLeave={() => setHover(null)}
       aria-label={

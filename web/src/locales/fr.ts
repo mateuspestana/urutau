@@ -3,6 +3,9 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Centro": "Centre",
+  "Varredura anterior": "Balayage précédent",
+  "Ocupação": "Occupation",
   "Ruído": "Bruit",
   "Ruído acima da mediana": "Bruit supérieur à la médiane",
   "Sincronismo por setor": "Synchronisation par secteur",
