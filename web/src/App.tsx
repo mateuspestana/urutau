@@ -25,7 +25,7 @@ import type { SpecRow } from './SpectrumWaterfall'
 import { findPeaks } from './dsp'
 import { usePcmAudio } from './useAudio'
 import './App.css'
-import { Icon } from './Icon'
+import { Icon, type IconName } from './Icon'
 import { BandDial } from './BandDial'
 import type { StationId } from './BandDial'
 import { fmtBytes } from './decoderUtil'
@@ -533,6 +533,28 @@ export default function App() {
       setRange(await api.range())
     })
 
+  const [collapsed, setCollapsed] = useStored('nav-mini', false)
+  const [compact, setCompact] = useStored('compact-dial', window.innerWidth < 760)
+  const finder = useRef<HTMLDialogElement>(null)
+  const [query, setQuery] = useState('')
+  const openFinder = () => {
+    setQuery('')
+    finder.current?.showModal()
+    finder.current?.querySelector('input')?.focus()
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && finder.current) {
+        e.preventDefault()
+        openFinder()
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  const matches = [...TABS, ...DECOD].filter(item => t(item.label).toLowerCase().includes(query.trim().toLowerCase()))
+  const current = [...TABS, ...DECOD].find(item => item.id === tab)
+
   if (!authReady) {
     return <div className="desk desk-loading" aria-busy="true" />
   }
@@ -544,29 +566,22 @@ export default function App() {
   const locked = busy || noControl
 
   return (
-    <div className="desk">
-      <header className="top">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          <div>
-            <h1>Urutau</h1>
-            <p>{t('estação RTL-SDR')}</p>
-          </div>
-        </div>
-        <nav className="tabs" role="tablist">
+    <div className={`desk${collapsed ? ' mini' : ''}${compact ? ' compact' : ''}`}>
+        <nav className="tabs" aria-label={t('Navegação')}>
           {TABS.map((tb) => (
             <a
               key={tb.id}
               href={`#${tb.id}`}
-              role="tab"
-              aria-selected={tab === tb.id || (tb.id === 'decod' && inDecod)}
+              title={t(tb.label)}
+              aria-current={tab === tb.id || (tb.id === 'decod' && inDecod) ? 'page' : undefined}
               className={tab === tb.id || (tb.id === 'decod' && inDecod) ? 'on' : ''}
               onClick={(e) => {
                 e.preventDefault()
                 goto(tb.id)
               }}
             >
-              {t(tb.label)}
+              <Icon name={tb.id as IconName} size={18} />
+              <span className="nav-name">{t(tb.label)}</span>
               {tb.id === 'adsb' && adsbSummary ? <span className="tab-badge">{adsbSummary.total}</span> : null}
               {tb.id === 'adsb' && adsbSummary?.emergencies.length ? (
                 <span className="tab-badge emerg" title={t('Squawk de emergência')}>
@@ -586,10 +601,46 @@ export default function App() {
             </a>
           ))}
           <a href={tar1090Base} target="_blank" rel="noreferrer" className="ext">
-            tar1090 <Icon name="external" size={14} />
+            <span className="nav-name">tar1090</span> <Icon name="external" size={14} />
           </a>
         </nav>
+      <dialog className="finder" ref={finder} aria-label={t('Navegação')}>
+        <form method="dialog">
+          <div className="row">
+            <input type="search" aria-label={t('Buscar módulos')} placeholder={t('Buscar módulos')} value={query}
+              onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key !== 'Enter') return
+                e.preventDefault()
+                if (matches.length) { goto(matches[0].id); finder.current?.close() }
+              }} />
+            <button aria-label={t('Fechar')}><Icon name="close" /></button>
+          </div>
+          {matches.map(item => <button className="destination" key={item.id} onClick={() => goto(item.id)}>
+            <Icon name={DECOD.some(d => d.id === item.id) ? 'decod' : item.id as IconName} />{t(item.label)}
+          </button>)}
+          <a href={tar1090Base} target="_blank" rel="noreferrer">tar1090 ↗</a>
+        </form>
+      </dialog>
+      <header className="top">
+        <div className="brand">
+          <button className="nav-toggle" aria-label={t('Navegação')} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+            <Icon name="menu" size={18} />
+          </button>
+          <span className="brand-mark" aria-hidden="true" />
+          <div>
+            <h1>Urutau</h1>
+            <p>{t('estação RTL-SDR')}</p>
+          </div>
+        </div>
+        <strong className="page-name">{current && t(current.label)}</strong>
         <div className="header-tools">
+          <button className="nav-search" title={t('Buscar módulos') + ' · Ctrl+K'} aria-label={t('Buscar módulos')} onClick={openFinder}>
+            <Icon name="search" /><kbd>Ctrl K</kbd>
+          </button>
+          <button title={t('Escala compacta')} aria-label={t('Escala compacta')} aria-pressed={compact} onClick={() => setCompact(!compact)}>
+            <Icon name={compact ? 'down' : 'up'} />
+          </button>
           <AlertsBell flash={flash} />
           <div className="status-pill">
             <span className={`dot${holding ? ' on' : ''}`} />

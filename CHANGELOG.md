@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.13.0] - 2026-12-19
+
+### Navegação e visão geral
+
+- Barra lateral recolhível, pesquisa de módulos com Ctrl+K, escala compacta opcional e gráfico horário de tráfego, distância e RSSI.
+
 ## [0.12.0] - 2026-12-19
 
 ### Desempenho e telemetria

@@ -3,6 +3,11 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Aeronaves com posição": "Avions avec position",
+  "Sem amostras": "Aucun échantillon",
+  "Escala compacta": "Cadran compact",
+  "Buscar módulos": "Rechercher des modules",
+  "Navegação": "Navigation",
   "Receptor desconectado · verifique o cabo e a alimentação": "Récepteur déconnecté · vérifiez le câble et l’alimentation",
   "Recuperando USB · tentativa {n}/3": "Récupération USB · essai {n}/3",
   'Contorno de alcance': 'Contour de portée',

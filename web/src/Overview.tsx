@@ -1,4 +1,5 @@
 // Autor: Matheus C. Pestana
+import { ActivityChart } from './ActivityChart'
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import type { DatalinkStats, LogStats, ObsSource, ObsStats, RangeSummary, SatPass, Sighting, SstvPass, StationEvent, StationStatus } from './api'
@@ -201,6 +202,7 @@ export function Overview({ status, range, adsb, audio, goto, visible }: Props) {
         </div>
       </section>
 
+      <ActivityChart visible={visible} />
       <section className="panel ov-recent">
         <div className="panel-head">
           <h2>{t('Últimas aeronaves')}</h2>
