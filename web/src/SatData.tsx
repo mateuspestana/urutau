@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from './api'
-import type { SatCaptureDetail, SatPass, SatSkyPoint, SatStatGroup, SatStats } from './api'
+import type { SatCapture, SkyQuality, SatCaptureDetail, SatPass, SatSkyPoint, SatStatGroup, SatStats } from './api'
 import { fmtBytes } from './decoderUtil'
 import { fmtDate, fmtNum, t, tn } from './i18n'
 import { VERDICT_LABEL, VERDICT_TONE, compass } from './satShared'
@@ -552,4 +552,69 @@ export function PassCalendar({
       </p>
     </div>
   )
+}
+
+export function CaptureComparison({caps, sky}: {caps: SatCapture[]; sky: SkyQuality | null}) {
+  const [ids, setIds] = useState(['',''])
+  const [details,setDetails] = useState<SatCaptureDetail[]>([])
+  const [failed,setFailed] = useState(false)
+  useEffect(()=>{
+    if (!ids.every(Boolean)) return
+    let cancelled = false
+    Promise.all(ids.map(id=>api.satCapture(id))).then(rows=>{
+      if (!cancelled) setDetails(rows)
+    }).catch(()=>{if (!cancelled) setFailed(true)})
+    return ()=>{cancelled=true}
+  },[ids])
+  const tracks = details.map(d=>d.sky_track ?? [])
+  const top = Math.max(1,...tracks.flatMap(tr=>tr.map(p=>p.snr ?? 0)))
+  const sectors = sky?.sectors ?? []
+  const az = [...new Set(sectors.map(s=>s.az_from))].sort((a,b)=>a-b)
+  const el = [...new Set(sectors.map(s=>s.el_from))].sort((a,b)=>b-a)
+  return <details className="panel">
+    <summary>{t('Comparar capturas')} · {t('Sincronismo por setor')}</summary>
+    <div className="row">
+      {ids.map((id,i)=><label key={i}>{i?'B':'A'}
+        <select value={id} style={{maxWidth:'70vw'}} onChange={e=>{
+          setDetails([])
+          setFailed(false)
+          setIds(ids.map((v,k)=>k===i?e.target.value:v))
+        }}>
+          <option value="">—</option>
+          {caps.map(c=><option key={c.dir} value={c.dir} disabled={ids[1-i]===c.dir}>
+            {c.name ?? c.sat} · {c.start ? fmtDate(c.start,{dateStyle:'short',timeStyle:'medium'}) : c.dir}
+          </option>)}
+        </select>
+      </label>)}
+    </div>
+    {failed && <p role="status">{t('Sem amostras')}</p>}
+    {details.length===2 && <>
+      {details.map((d,i)=>{
+        const noise = caps.filter(c=>c.dir!==d.dir && c.sat===d.sat && c.gain===d.gain && c.gain!=null && c.noise_db!=null)
+          .map(c=>c.noise_db!).sort((a,b)=>a-b)
+        const median = (noise[Math.floor((noise.length-1)/2)] + noise[Math.floor(noise.length/2)])/2
+        return <div key={d.dir}>
+          <p><b style={{color:i?'var(--ok)':'var(--info)'}}>{i?'B':'A'}</b> · {d.name ?? d.sat} · {deg(d.max_el)} · {t('SNR')} {db(d.snr_peak)} · {t('travou')} {pct(d.sync_fraction)} · {t('Imagens')} {d.image_count} · {t('Ganho')} {db(d.gain)} · {t('Ruído')} {db(d.noise_db)}</p>
+          {noise.length>=5 && d.noise_db!=null && d.noise_db>median &&
+            <p className="warn-text">{t('Ruído acima da mediana')} · +{db(d.noise_db-median)} (n={noise.length})</p>}
+        </div>
+      })}
+      <div className="hour-scale"><span>0%</span><b>SNR · 0–{db(top)}</b><span>100%</span></div>
+      <svg viewBox="0 0 600 120" style={{width:'100%',height:140,background:'var(--bg-elev)'}} preserveAspectRatio="none">
+        {tracks.map((track,i)=> <polyline key={i} fill="none" stroke={i?'var(--ok)':'var(--info)'} strokeWidth="2"
+          points={track.filter(p=>p.snr!=null).map(p=>
+            600*(p.t-track[0].t)/Math.max(1,track[track.length-1].t-track[0].t)+','+(118-116*Math.max(0,p.snr!)/top)).join(' ')} />)}
+      </svg>
+    </>}
+    <h3>{t('Sincronismo por setor')}</h3>
+    <div className="table-wrap"><table>
+      <thead><tr><th>El ↓ / Az →</th>{az.map(a=><th key={a}>{a}°</th>)}</tr></thead>
+      <tbody>{el.map(h=><tr key={h}><th>{h}°</th>{az.map(a=>{
+        const cell=sectors.find(s=>s.el_from===h && s.az_from===a)
+        return <td key={a} style={{background:cell?`color-mix(in oklab, var(--ok) ${cell.ratio*50}%, transparent)`:undefined}}>
+          {cell ? pct(cell.ratio)+' · '+cell.synced+'/'+cell.n : '—'}</td>
+      })}</tr>)}</tbody>
+    </table></div>
+    {!sectors.length && <p>{t('Sem amostras')}</p>}
+  </details>
 }

@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.18.0] - 2026-12-19
+
+### Comparação Meteor
+
+- Compare duas capturas com SNR por tempo relativo, ganho, sincronismo e imagens. O painel mede o desvio de ruído com pelo menos cinco outras capturas do mesmo satélite e ganho. A matriz por azimute e elevação indica sincronismo e amostras.
+
 ## [0.17.0] - 2026-12-19
 
 ### Análise de cobertura

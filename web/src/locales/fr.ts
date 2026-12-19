@@ -3,6 +3,10 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Ruído": "Bruit",
+  "Ruído acima da mediana": "Bruit supérieur à la médiane",
+  "Sincronismo por setor": "Synchronisation par secteur",
+  "Comparar capturas": "Comparer les captures",
   "Posições por altitude": "Positions par altitude",
   "Referência": "Référence",
   "Salvar referência neste navegador": "Enregistrer la référence dans ce navigateur",

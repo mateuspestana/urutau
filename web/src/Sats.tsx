@@ -7,7 +7,7 @@ import { ago, fmtBytes, useConfigOnce } from './decoderUtil'
 import { Icon } from './Icon'
 import { NumField } from './NumField'
 import { fmtDate, fmtNum, markApi, t, tApi, tn } from './i18n'
-import { PassCalendar, SatCaptureDetailModal, SatStatsPanel } from './SatData'
+import { CaptureComparison, PassCalendar, SatCaptureDetailModal, SatStatsPanel } from './SatData'
 import { VERDICT_LABEL, VERDICT_TONE, compass } from './satShared'
 import { SkyPlot } from './SkyPlot'
 import { useAuth } from './useAuth'
@@ -824,6 +824,7 @@ export function Sats({ status, busy, visible, run, flash, goto }: Props) {
         {!caps.length && <p className="hint">{t('Nenhuma captura ainda.')}</p>}
       </section>
 
+      <CaptureComparison caps={caps} sky={sky} />
       <SatStatsPanel refreshKey={caps.length} openDetail={setDetailDir} />
 
       {detailDir ? <SatCaptureDetailModal dir={detailDir} onClose={() => setDetailDir(null)} /> : null}
