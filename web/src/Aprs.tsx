@@ -1,4 +1,5 @@
 // Autor: Matheus C. Pestana
+import { DeviceHistory } from './DeviceHistory'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from './api'
 import type { ObsMessage, StationStatus } from './api'
@@ -158,6 +159,7 @@ export function Aprs({ status, busy, visible, center, run }: Props) {
                     aprs.fi <Icon name="external" size={13} />
                   </a>
                 </p>
+                <DeviceHistory key={selObj.key} device={selObj} visible={visible} />
                 <Fields data={selObj.data} labels={Object.fromEntries(Object.entries(LABELS).map(([k, v]) => [k, t(v)]))} skip={['via']} />
               </aside>
             )}

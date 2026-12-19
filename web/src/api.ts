@@ -856,8 +856,8 @@ export const api = {
   datalinkRaw: (id: number) => j<{ raw: unknown }>(`/api/datalink/${id}/raw`),
   obsObjects: (src: ObsSource, since?: number) =>
     j<ObsObject[]>(`/api/obs/${src}/objects${since ? `?since=${Math.floor(since)}` : ''}`),
-  obsTrack: (src: ObsSource, key: string) => j<{ ts: number; lat: number; lon: number; alt: number | null }[]>(
-    `/api/obs/${src}/track/${encodeURIComponent(key)}`,
+  obsTrack: (src: ObsSource, key: string, since?: number) => j<{ ts: number; lat: number; lon: number; alt: number | null }[]>(
+    `/api/obs/${src}/track/${encodeURIComponent(key)}${logQuery({since})}`,
   ),
   obsMessages: (src: ObsSource, f: { after_id?: number; key?: string; q?: string; limit?: number }) =>
     j<ObsMessage[]>(`/api/obs/${src}/messages${logQuery(f)}`),

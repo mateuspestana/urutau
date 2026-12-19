@@ -1,4 +1,5 @@
 // Autor: Matheus C. Pestana
+import { DeviceHistory } from './DeviceHistory'
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import type { StationStatus } from './api'
@@ -185,6 +186,7 @@ export function Sondes({ status, busy, visible, center, run, flash, goto }: Prop
                   </a>
                   {track.length > 1 ? <span className="muted"> · {t('trilha com {n} pontos', { n: track.length })}</span> : null}
                 </p>
+                <DeviceHistory key={selObj.key} device={selObj} visible={visible} />
                 <Fields data={selObj.data} labels={Object.fromEntries(Object.entries(LABELS).map(([k, v]) => [k, t(v)]))} skip={['latitude', 'longitude']} />
               </aside>
             )}

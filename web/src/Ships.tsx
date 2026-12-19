@@ -1,4 +1,5 @@
 // Autor: Matheus C. Pestana
+import { DeviceHistory } from './DeviceHistory'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from './api'
 import type { ObsObject, StationStatus } from './api'
@@ -201,6 +202,7 @@ export function Ships({ status, busy, visible, center, run }: Props) {
                   </a>
                   {track.length > 1 ? <span className="muted"> · {t('trilha com {n} pontos', { n: track.length })}</span> : null}
                 </p>
+                <DeviceHistory key={selObj.key} device={selObj} visible={visible} />
                 <Fields data={selObj.data} labels={Object.fromEntries(Object.entries(LABELS).map(([k, v]) => [k, t(v)]))} skip={['lat', 'lon', 'type', 'signalpower', 'status', 'mmsi']} />
               </aside>
             )}

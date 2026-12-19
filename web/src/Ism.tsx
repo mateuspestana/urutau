@@ -1,4 +1,5 @@
 // Autor: Matheus C. Pestana
+import { DeviceHistory } from './DeviceHistory'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from './api'
 import type { ObsMessage, ObsObject, StationStatus } from './api'
@@ -175,7 +176,8 @@ export function Ism({ status, busy, visible, run }: Props) {
                   <Icon name="close" />
                 </button>
               </div>
-              <Fields data={selObj.data} />
+              <DeviceHistory key={selObj.key} device={selObj} visible={visible} />
+                <Fields data={selObj.data} />
             </aside>
           )}
         </div>

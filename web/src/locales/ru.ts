@@ -3,6 +3,8 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Histórico do dispositivo": "История устройства",
+  "Limite superior": "Верхний порог",
   "Buscar gravações": "Поиск записей",
   "Últimos 30 s": "Последние 30 с",
   "Varrer canais": "Сканировать каналы",

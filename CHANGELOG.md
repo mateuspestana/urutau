@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.21.0] - 2026-12-19
+
+### Histórico dos decodificadores
+
+- AIS, APRS, sondas e sensores mostram séries por dispositivo, com janela de 1, 24 ou 168 horas, até 500 amostras e aviso visual de limite superior no painel aberto.
+
 ## [0.20.0] - 2026-12-19
 
 ### Monitor de rádio
