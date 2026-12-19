@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.15.0] - 2026-12-19
+
+### Séries temporais e eventos
+
+- Gráficos locais de 24, 48 e 168 horas. A consulta distingue lacunas de medições. Lista pesquisável de eventos da estação e alertas recentes.
+
 ## [0.14.0] - 2026-12-19
 
 ### Navegação móvel

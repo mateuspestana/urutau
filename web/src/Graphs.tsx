@@ -1,5 +1,6 @@
 // Autor: Matheus C. Pestana
 import { useEffect, useState } from 'react'
+import { StationHistory } from './StationHistory'
 import { useStored } from './useStored'
 import { Icon } from './Icon'
 import { markApi, t } from './i18n'
@@ -34,6 +35,8 @@ export function Graphs({ tar1090Base, visible }: { tar1090Base: string; visible:
   }, [visible])
 
   return (
+    <>
+    <StationHistory visible={visible} />
     <section id="graficos" className="panel">
       <div className="panel-head">
         <h2>{t('Gráficos · graphs1090')}</h2>
@@ -64,5 +67,6 @@ export function Graphs({ tar1090Base, visible }: { tar1090Base: string; visible:
         </div>
       )}
     </section>
+    </>
   )
 }

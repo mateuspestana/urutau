@@ -3359,3 +3359,4 @@ body:has(.tab-adsb:not([hidden]) .expanded) { overflow: hidden }
   .header-tools .status-pill { display: none }
   .top { column-gap: 10px }
 }
+.hours-scroll { overflow-x: auto; padding-inline: 2px }

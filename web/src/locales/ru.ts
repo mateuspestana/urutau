@@ -3,6 +3,8 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Filtrar eventos": "Фильтр событий",
+  "Eventos e alertas": "События и оповещения",
   "Mapa em tela cheia": "Карта на весь экран",
   "Mais": "Ещё",
   "Aeronaves com posição": "Самолёты с координатами",
