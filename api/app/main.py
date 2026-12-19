@@ -773,6 +773,7 @@ async def sstv_thumb(rel: str, w: int = 480) -> Any:
 # ---------- agenda unificada ----------
 
 class ScheduleEntryIn(BaseModel):
+    priority: int | None = Field(default=None, ge=0, le=4)
     label: str = ""
     kind: str = "mode"  # mode | audio
     mode: str = "fm"
@@ -801,14 +802,28 @@ async def schedule_timeline(hours: float = 48.0) -> dict[str, Any]:
         sstv_passes = await sstv.passes() if cfg.get("sstv_auto") else []
     except Exception:
         sstv_passes = []
+    segments = schedule.timeline(hours=hours, passes=passes, sstv_passes=sstv_passes)
     return {
         "hours": hours,
-        "segments": schedule.timeline(hours=hours, passes=passes, sstv_passes=sstv_passes),
+        "segments": segments,
+        "conflicts": schedule.overlaps(segments),
+        "dual": sdr.dual(),
         "agenda": schedule.agenda_status() | {"tle_fetched": sats.agenda_status().get("tle_fetched")},
         "entries": schedule.list_entries(),
         "skips": schedule.list_skips(),
         "recording": rec.status(),
     }
+
+
+@app.post("/api/schedule/preview")
+async def schedule_preview(body: ScheduleEntryIn) -> list[dict[str, Any]]:
+    current = await schedule_timeline(48)
+    new = schedule.plan(time.time(), {}, [body.model_dump() | {"id": "preview"}], [], [], horizon_h=48)
+    conflicts = []
+    for seg in new:
+        possible = [s for s in current["segments"] if s["start"] < seg.end and s["end"] > seg.start]
+        conflicts.extend(c for c in schedule.overlaps([seg.to_dict(), *possible]) if c["preview"])
+    return conflicts
 
 
 @app.get("/api/schedule/entries")

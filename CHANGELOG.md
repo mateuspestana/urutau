@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.23.0] - 2026-12-19
+
+### Prioridades e conflitos da agenda
+
+- A agenda sinaliza o receptor separado de ADS-B, mostra sobreposições e simula conflitos nas próximas 48 h antes de salvar uma tarefa. Prioridade configurável de 0 a 4, preservando os padrões anteriores.
+
 ## [0.22.0] - 2026-12-19
 
 ### Experimentos de recepção

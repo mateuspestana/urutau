@@ -3,6 +3,9 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Salvar mesmo assim?": "Всё равно сохранить?",
+  "Conflitos nas próximas 48 h": "Конфликты в ближайшие 48 ч",
+  "Prioridade (0 = máxima)": "Приоритет (0 = высший)",
   "Imprimir": "Печать",
   "Salvar estudo": "Сохранить исследование",
   "Notas": "Заметки",

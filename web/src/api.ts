@@ -420,6 +420,7 @@ export type ScheduleSegment = {
 }
 
 export type ScheduleEntry = {
+  priority?: number | null
   id: string
   label: string
   kind: 'mode' | 'audio'
@@ -456,7 +457,10 @@ export type Recording = {
   label?: string
 }
 
+export type Conflict = {start:number;end:number;first:string;second:string}
 export type ScheduleTimeline = {
+  conflicts?: Conflict[]
+  dual?: boolean
   hours: number
   segments: ScheduleSegment[]
   agenda: Agenda
@@ -466,6 +470,7 @@ export type ScheduleTimeline = {
 }
 
 export type ScheduleEntryIn = {
+  priority?: number | null
   label?: string
   kind?: 'mode' | 'audio'
   mode?: string
@@ -913,6 +918,7 @@ export const api = {
   diagnosticsNoiseHistory: () =>
     j<{ measurements: NoiseMeasurement[]; count: number }>('/api/diagnostics/noise'),
   towerCycle: () => j<TowerCycle>('/api/tower/cycle'),
+  schedulePreview: (body:ScheduleEntryIn) => j<Conflict[]>('/api/schedule/preview',{method:'POST',body:JSON.stringify(body)}),
   scheduleTimeline: (hours = 48) => j<ScheduleTimeline>(`/api/schedule/timeline?hours=${hours}`),
   scheduleEntries: () => j<ScheduleEntry[]>('/api/schedule/entries'),
   scheduleAdd: (body: ScheduleEntryIn) =>

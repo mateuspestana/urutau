@@ -309,7 +309,9 @@ def plan(now: float, cfg: dict[str, Any], entries: list[dict[str, Any]],
         if kind == "audio" and mode not in ("fm", "airband"):
             mode = "fm"
         label = str(entry.get("label") or entry.get("mode") or "agenda")
-        pri = PRI_ONCE if repeat == "once" else PRI_RECUR
+        pri = entry.get("priority")
+        if pri is None:
+            pri = PRI_ONCE if repeat == "once" else PRI_RECUR
         seg_kind = "audio" if kind == "audio" else repeat
         for s, e in _entry_occurrences(entry, now, t1):
             ref = f"entry:{eid}:{datetime.fromtimestamp(s).strftime('%Y-%m-%d')}"
@@ -404,6 +406,7 @@ def add_entry(payload: dict[str, Any]) -> dict[str, Any]:
     item = {
         "id": str(payload.get("id") or uuid.uuid4()),
         "label": payload.get("label") or "",
+        "priority": payload.get("priority"),
         "kind": payload.get("kind") or "mode",
         "mode": payload.get("mode") or "fm",
         "freq": payload.get("freq"),
@@ -432,7 +435,7 @@ def update_entry(entry_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
     for i, e in enumerate(data["entries"]):
         if e.get("id") != entry_id:
             continue
-        for k in ("label", "kind", "mode", "freq", "freqs", "gain", "repeat", "days",
+        for k in ("label", "priority", "kind", "mode", "freq", "freqs", "gain", "repeat", "days",
                   "date", "start", "end", "enabled"):
             if k in patch and patch[k] is not None:
                 e[k] = patch[k]
@@ -711,3 +714,22 @@ def on_manual_mode_change(new_mode: str) -> None:
         note("fim", f"{job.get('label')}: modo trocado para {new_mode}")
         # se havia gravação, o apply seguinte para o processo; rec para no stop
         job.clear()
+
+
+def overlaps(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Pares que disputam o receptor de modos, ordenados pelo mesmo critério de _best."""
+    active = sorted((s for s in segments if s["state"] not in ("skipped", "done")),
+                    key=lambda s: s["start"])
+    result = []
+    for i, a in enumerate(active):
+        for j in range(i + 1, len(active)):
+            b = active[j]
+            if b["start"] >= a["end"]:
+                break
+            first, second = sorted((a, b), key=lambda s: (s["priority"], s["start"], s["id"]))
+            result.append({"start": b["start"], "end": min(a["end"], b["end"]),
+                           "first": first["label"], "second": second["label"],
+                           "preview": any(s["params"].get("entry_id") == "preview" for s in (a, b))})
+            if len(result) >= 500:
+                return result
+    return result

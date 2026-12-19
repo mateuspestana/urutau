@@ -206,3 +206,15 @@ def test_crud_entries_e_skip(tmp_path, monkeypatch):
 def test_action_dataclass():
     a = Action(op="noop", reason="x")
     assert a.segment is None
+
+
+def test_overlap_and_custom_priority():
+    from app.schedule import overlaps
+
+    item = {"id": "preview", "label": "FM", "repeat": "daily", "start": "20:05", "end": "20:15", "priority": 0}
+    segs = plan(_ts(19, 0), CFG, [item], [], [], horizon_h=6)
+    rows = [s.to_dict() for s in segs]
+    clash = overlaps(rows)
+    assert len(clash) == 1 and clash[0]["first"] == "FM" and clash[0]["preview"]
+    rows[0]["state"] = "skipped"
+    assert not overlaps(rows)

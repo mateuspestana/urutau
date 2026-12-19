@@ -45,6 +45,7 @@ const STATE_LABEL: Record<string, string> = {
 
 const emptyForm = () => ({
   label: '',
+  priority: null as number | null,
   kind: 'mode' as 'mode' | 'audio',
   mode: 'fm',
   freq: 98.1,
@@ -69,6 +70,7 @@ function kindClass(kind: string): string {
 function entryPayload(e: ScheduleEntry | ReturnType<typeof emptyForm> & { id?: string }) {
   return {
     label: e.label,
+    priority:e.priority,
     kind: e.kind,
     mode: e.mode,
     freq: e.freq ?? null,
@@ -222,7 +224,11 @@ export function Schedule({ visible, flash }: Props) {
       return
     }
     try {
-      await api.scheduleAdd(entryPayload(form))
+      const payload = entryPayload(form)
+      const conflicts = await api.schedulePreview(payload)
+      if (conflicts.length && !window.confirm([t('Conflitos nas próximas 48 h'),
+        ...conflicts.map(c=>clock(c.start)+' · '+c.first+' → '+c.second), t('Salvar mesmo assim?')].join('\n'))) return
+      await api.scheduleAdd(payload)
       flash(t('Entrada criada'))
       setForm(emptyForm())
       load()
@@ -258,6 +264,11 @@ export function Schedule({ visible, flash }: Props) {
         <p className="hint">{t('Nenhuma tarefa automática no ar.')}</p>
       )}
 
+      {data?.dual && <p className="hint">{t('Dois dongles · ADS-B contínuo')}</p>}
+      {!!data?.conflicts?.length && <details className="warn-text">
+        <summary>{t('Conflitos nas próximas 48 h')} · {data.conflicts.length}</summary>
+        {data.conflicts.map((c,i)=><p key={i}>{clock(c.start)} – {clock(c.end)} · {c.first} → {c.second}</p>)}
+      </details>}
       <div className="sched-timeline" aria-label={t('Linha do tempo 48 h')}>
         <div className="sched-track">
           <div className="sched-now" style={{ left: `${nowLeft}%` }} title={t('agora')} />
@@ -407,6 +418,14 @@ export function Schedule({ visible, flash }: Props) {
             <h3>{t('Nova entrada')}</h3>
           </div>
           <div className="dec-form">
+            <label>
+              {t('Prioridade (0 = máxima)')}
+              <select value={form.priority ?? ''} disabled={!canControl}
+                onChange={e=>setForm({...form,priority:e.target.value===''?null:Number(e.target.value)})}>
+                <option value="">{t('Padrão')}</option>
+                {[0,1,2,3,4].map(n=><option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
             <label>
               {t('Rótulo')}
               <input
