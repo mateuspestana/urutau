@@ -3365,3 +3365,9 @@ body:has(.tab-adsb:not([hidden]) .expanded) { overflow: hidden }
 .coverage h3 { margin-top:12px }
 .coverage .row button { height:auto; padding-block:10px; white-space:normal }
 @media(max-width:800px){ .coverage { grid-template-columns:minmax(0,1fr) } }
+@media print {
+  .desk:has(.study) { padding:0 }
+  .desk:has(.study) > :not(.tab-body), .study .row { display:none }
+  .study .table-wrap { overflow:visible }
+  .study td,.study th { white-space:normal; font-size:10px; padding:4px }
+}

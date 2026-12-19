@@ -23,6 +23,7 @@ from . import (
     auth,
     datalink,
     decoders,
+    experiments,
     export,
     flightlog,
     health,
@@ -98,6 +99,7 @@ app.add_middleware(
 )
 app.add_middleware(auth.AuthMiddleware)
 app.include_router(auth.router)
+app.include_router(experiments.router)
 
 
 class ModeRequest(BaseModel):

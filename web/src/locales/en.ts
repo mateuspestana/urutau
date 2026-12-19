@@ -3,6 +3,11 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Imprimir": "Print",
+  "Salvar estudo": "Save study",
+  "Notas": "Notes",
+  "Antena": "Antenna",
+  "Experimentos": "Experiments",
   "Histórico do dispositivo": "Device history",
   "Limite superior": "Upper threshold",
   "Buscar gravações": "Search recordings",

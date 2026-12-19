@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.22.0] - 2026-12-19
+
+### Experimentos de recepção
+
+- Estudos retrospectivos de 1 a 168 horas com antena, notas, posições, alcance, RSSI, quedas USB, capturas com imagens e ruído. Dados locais em experiments.db, seleção comparativa, CSV e impressão.
+
 ## [0.21.0] - 2026-12-19
 
 ### Histórico dos decodificadores

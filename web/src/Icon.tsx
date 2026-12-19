@@ -15,6 +15,7 @@ const PATHS = {
   alcance: 'M12 2a10 10 0 1 0 10 10M12 7a5 5 0 1 0 5 5M12 12l8-8',
   saude: 'M9 4h6v5h5v6h-5v5H9v-5H4V9h5z',
   graficos: 'M4 3v17h17M8 16v-5M13 16V5M18 16V8',
+  experimentos: 'M8 3h8M10 3v7l-7 11h18l-7-11V3M8 14h8',
   config: 'M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8zM13 15h4v4h-4z',
   search: 'M10 3a7 7 0 1 0 .01 0M15 15l6 6',
   play: 'M7 4.5v15l12-7.5z',

@@ -77,3 +77,18 @@ def test_scanner_rejects_stale_session():
     with pytest.raises(HTTPException) as error:
         asyncio.run(main.set_mode(main.ModeRequest(mode="fm", scan_started_at=-1)))
     assert error.value.status_code == 409
+
+
+def test_studies(tmp_path, monkeypatch):
+    from app import experiments, flightlog, sats
+
+    monkeypatch.setattr(experiments, "DB", tmp_path / "studies.db")
+    monkeypatch.setattr(sats, "SAT_DIR", tmp_path)
+    monkeypatch.setattr(flightlog, "DB_PATH", tmp_path / "flightlog.db")
+    monkeypatch.setattr(flightlog, "_conn", None)
+    flightlog.init()
+    for name in ("A", "B"):
+        experiments.create(experiments.Study(title=name, antenna="dipolo", hours=1))
+    assert [r["title"] for r in experiments.compare([1, 2])] == ["A", "B"]
+    assert experiments.studies()[0]["max_km"] is None
+    flightlog.close()

@@ -49,6 +49,7 @@ const DataPanel = lazy(() => import('./DataPanel').then(m => ({ default: m.DataP
 const SpectrumChart = lazy(() => import('./SpectrumChart').then(m => ({ default: m.SpectrumChart })))
 const SpectrumWaterfall = lazy(() => import('./SpectrumWaterfall').then(m => ({ default: m.SpectrumWaterfall })))
 const AudioScope = lazy(() => import('./AudioScope').then(m => ({ default: m.AudioScope })))
+const Experiments = lazy(() => import('./Experiments').then(m => ({ default: m.Experiments })))
 const Replay = lazy(() => import('./Replay').then(m => ({ default: m.Replay })))
 const Tower = lazy(() => import('./Tower').then(m => ({ default: m.Tower })))
 
@@ -68,6 +69,7 @@ const TABS: { id: string; label: string }[] = [
   { id: 'alcance', label: markApi('Alcance') },
   { id: 'saude', label: markApi('Saúde') },
   { id: 'graficos', label: markApi('Gráficos') },
+  { id: 'experimentos', label: markApi('Experimentos') },
   { id: 'config', label: markApi('Config') },
 ]
 /** subabas de "Decodificadores"; cada uma tem o próprio #hash */
@@ -1403,6 +1405,9 @@ export default function App() {
         </Suspense>}
       </div>
 
+      {tab === 'experimentos' && <div className="tab-body">
+        <Suspense fallback={<progress />}><Experiments canControl={canControl} flash={flash}/></Suspense>
+      </div>}
       <div className="tab-body tab-config" hidden={tab !== 'config'}>
         <section id="config" className="panel">
           <div className="panel-head">

@@ -1,4 +1,6 @@
 // Autor: Matheus C. Pestana
+type StudyInput = {title:string;antenna:string;hours:number;notes:string}
+export type Study = StudyInput & {id:number;end:number;positions:number;max_km:number|null;rssi:number|null;usb:number;captures:number;images:number;noise:number|null}
 export type HourSample = { hour: number; aircraft: number | null; km: number | null; rssi: number | null }
 export type StationStatus = {
   usb_recovery?: { state: 'ok' | 'recovering' | 'disconnected'; attempts: number; resets: number; since: number; detail: string }
@@ -802,6 +804,8 @@ export const api = {
       body: JSON.stringify({ password }),
     }),
   authLogout: () => j<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  studies: () => j<Study[]>('/api/experiments'),
+  newStudy: (body:StudyInput) => j<Study>('/api/experiments',{method:'POST',body:JSON.stringify(body)}),
   coverage: () => j<{feet:number; samples:number; km:number; rssi:number|null}[]>('/api/coverage'),
   replay: (since: number, minutes: number) =>
     j<{points: ReplayPoint[]; truncated: boolean}>(`/api/aircraft/replay?since=${since}&minutes=${minutes}`),
