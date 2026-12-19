@@ -3,6 +3,8 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Receptor desconectado · verifique o cabo e a alimentação": "Приёмник отключён · проверьте кабель и питание",
+  "Recuperando USB · tentativa {n}/3": "Восстановление USB · попытка {n}/3",
   'Contorno de alcance': 'Контур дальности',
   'Pontos verdes (apareceu)': 'Зелёные точки (появился)',
   'Pontos vermelhos (sumiu)': 'Красные точки (пропал)',

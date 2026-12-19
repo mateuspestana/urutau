@@ -24,7 +24,7 @@ from typing import Any
 import docker
 import httpx
 
-from . import datalink, decoders
+from . import datalink, decoders, usbrecover
 
 MODES = ("idle", "adsb", "fm", "airband", "spectrum", "acars", "vdl2", "ais", "ism", "aprs", "sonde", "sat", "sstv")
 DATALINK = ("acars", "vdl2")
@@ -254,6 +254,8 @@ async def _watch_exit(proc: asyncio.subprocess.Process, label: str, sink: Any, o
         state.mode = "idle"
         state.params = {}
         state.last_error = f"{label} terminou (código {proc.returncode}): {tail}"[:500]
+        if usbrecover.is_drop(tail):
+            _spawn_recovery(f"{label}: {tail}")
 
 
 def _begin(mode: str, params: dict[str, Any]) -> None:
@@ -638,14 +640,72 @@ async def run_spectrum(start_mhz: float, end_mhz: float, bin_khz: float, gain: f
     return series
 
 
+_bg_tasks: set[asyncio.Task] = set()
+
+
+def _spawn_recovery(reason: str, serial: str = "") -> None:
+    if _bg_tasks or usbrecover._lock.locked():
+        return
+    t = asyncio.create_task(usb_recover(reason, serial))
+    _bg_tasks.add(t)
+    t.add_done_callback(_bg_tasks.discard)
+
+
+async def usb_recover(reason: str, serial: str = "") -> None:
+    """Sinal de queda do USB: espera, reseta a porta e tenta de novo (política em `usbrecover`).
+    Dá certo → volta ao que estava rodando; falha 3x → o dongle é tratado como desconectado."""
+    from . import flightlog, modes  # import tardio: modes importa sdr
+    if not serial and dual():
+        serial = sdr_serial()
+    if dual() and serial not in (adsb_serial(), sdr_serial()):
+        return
+    was_adsb = serial == adsb_serial() if dual() else state.mode == "adsb"
+    held_by_us = not was_adsb and state.mode in HOLDS_DONGLE
+    if held_by_us:
+        await stop_proc()  # o handle do processo já é inútil depois da queda
+        state.mode = "idle"
+        state.params = {}
+    # o dongle do ultrafeeder fica com ele: não dá para abrir para testar, basta voltar ao barramento
+    probe = None if (was_adsb or (dual() and serial and serial == adsb_serial())) else usbrecover.probe_open
+    flightlog.log_event("usb", f"queda detectada, tentando reset: {reason[:160]}")
+    ok = await usbrecover.recover(serial, probe=probe, reason=reason)
+    flightlog.log_event("usb", usbrecover.status["detail"] if ok else "dongle desconectado: " + usbrecover.status["detail"])
+    if not ok:
+        state.last_error = "dongle USB sem resposta depois de 3 tentativas de reset: parece desconectado"
+        return
+    state.last_error = ""
+    if was_adsb:
+        try:
+            await asyncio.to_thread(_docker().containers.get(UF_NAME).restart)
+        except Exception as e:
+            state.last_error = f"docker: {e}"
+    elif state.mode == "idle":
+        st = modes.remembered()
+        await modes.apply(st["mode"], st.get("freq"), st.get("gain"), st.get("freqs"), origin="usb: recuperado")
+
+
 async def guard_loop() -> None:
     """Enquanto a API (ou a sonda) segura o dongle, o ultrafeeder tem de ficar parado.
     Um `docker compose up` de qualquer serviço o religa pela cadeia de depends_on, e aí o readsb
     disputa o USB. Este laço o derruba de novo. Em dual não age (cada um no seu dongle).
     Também percebe a sonda morrendo sozinha."""
+    present: set[str] = set()
+    missing: set[str] = set()
     while True:
         await asyncio.sleep(5)
         try:
+            now = {d["serial"] for d in await asyncio.to_thread(usbrecover.find_dongles)}
+            gone = present - now
+            present = now
+            if gone and not _bg_tasks:
+                missing = gone
+                _spawn_recovery("dongle saiu do barramento USB", sorted(gone)[0])
+            if missing and missing <= now and not _bg_tasks:
+                missing.clear()
+                if usbrecover.status["state"] == "disconnected":
+                    usbrecover.status.update(state="ok", detail="USB reconectado")
+                    if state.last_error.startswith("dongle USB"):
+                        state.last_error = ""
             if state.mode in HOLDS_DONGLE and not dual():
                 uf = await asyncio.to_thread(ultrafeeder_status)
                 if uf.get("running"):
@@ -676,6 +736,7 @@ def status() -> dict[str, Any]:
         "spectrum_meta": state.spectrum_meta,
         "has_spectrum": bool(state.spectrum),
         "dual": is_dual,
+        "usb_recovery": dict(usbrecover.status),
         "adsb_serial": adsb_serial(),
         "sdr_serial": sdr_serial(),
         "dongle_hint": (

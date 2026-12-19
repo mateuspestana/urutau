@@ -1,0 +1,9 @@
+[Unit]
+Description=Pedido de reset de porta USB do dongle RTL-SDR (Urutau)
+
+[Path]
+PathExists=/run/urutau/usb-reset-request
+MakeDirectory=yes
+
+[Install]
+WantedBy=multi-user.target

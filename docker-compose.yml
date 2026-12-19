@@ -55,6 +55,8 @@ services:
       - "c 189:* rwm"
     volumes:
       - /dev/bus/usb:/dev/bus/usb:rw
+      # pedidos de reset de porta USB ao helper do host (host/install-usb-helper.sh); sem o helper, é só uma pasta vazia
+      - /run/urutau:/run/urutau
       # a API para/liga o ultrafeeder e cria o container das radiossondas
       - /var/run/docker.sock:/var/run/docker.sock
       - api_data:/data

@@ -617,6 +617,13 @@ export default function App() {
       </header>
 
       {toast && <div className="toast">{toast}</div>}
+      {!offline && status?.usb_recovery && status.usb_recovery.state !== 'ok' && (
+        <div className="offline-banner" role="status">
+          {status.usb_recovery.state === 'recovering'
+            ? t('Recuperando USB · tentativa {n}/3', { n: status.usb_recovery.attempts })
+            : t('Receptor desconectado · verifique o cabo e a alimentação')}
+        </div>
+      )}
       {offline && (
         <div className="offline-banner" role="status">
           {t('sem conexão com a estação')}

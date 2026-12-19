@@ -2,6 +2,18 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+## [0.11.1] - 2026-12-19
+
+- O painel indica recuperação e desconexão USB. Em dual, recuperar ADS-B preserva o outro receptor.
+- Versões sincronizadas e verificadas no CI. Pré-lançamentos não atualizam a imagem latest.
+
+### Adicionado
+
+- **Recuperação automática do dongle quando o USB cai** (`api/app/usbrecover.py`). Ao detectar a queda, espera 5 s, confere o dongle e, se ele não responde, faz o reset de porta (`USBDEVFS_RESET`, o mesmo do `usbreset`). Se falhar, repete mais 2 vezes; depois disso o dongle é tratado como desconectado (`last_error` e evento `usb` no histórico). Dando certo, volta ao último modo (no ADS-B, reinicia o ultrafeeder). Sinais de queda: o processo do modo morre com `Library error -4/-5`, `failed with -4/-5/-7/-71` ou `No supported devices found`, ou o dongle some de `/sys/bus/usb`. O estado aparece em `usb_recovery` no `GET /api/status`.
+- **Helper opcional no host** (`host/`) para o caso em que o kernel já largou o dongle (`device not accepting address`, `error -71`) e não há nó para resetar. O container não escreve em `/sys`; então a API pede em `/run/urutau` e um serviço root do systemd desliga e religa a porta (`disable` em `/sys/bus/usb/devices/*/usbN-portM`). O helper só age em porta vazia ou com RTL-SDR. Instalar: `host/install-usb-helper.sh` (sudo) e `docker compose up -d api`; remover: `--remove`. Sem o helper, a API só espera o kernel enumerar de novo; sem isso, só reconectando o cabo.
+
 ## [0.11.0] - 2026-12-08
 
 ### Adicionado

@@ -1,0 +1,6 @@
+[Unit]
+Description=Reset de porta USB do dongle RTL-SDR (Urutau)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/urutau-usb-port-cycle

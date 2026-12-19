@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Autor: Matheus C. Pestana
+# Helper do host (roda como root, acionado pelo systemd): desliga e religa a porta USB onde estava o dongle
+# RTL-SDR quando o kernel desistiu dele (`device not accepting address`, `error -71`). O container da API
+# não consegue: o /sys dele é somente leitura. Pedido e resposta passam por /run/urutau.
+#   pedido:   "<porta> <nonce>"   porta no formato do kernel: 3-1 ou 3-1.2
+#   resposta: "<nonce> ok|refused|error <texto>"
+set -u
+REQ=${URUTAU_REQ:-/run/urutau/usb-reset-request}
+RES=${URUTAU_RES:-/run/urutau/usb-reset-result}
+SYS=${URUTAU_SYS:-/sys}
+DELAY=${URUTAU_DELAY:-1}
+
+[[ ! -L $REQ && -f $REQ ]] || exit 0
+read -r port nonce < "$REQ"
+rm -f "$REQ"   # primeiro: com PathExists, o arquivo que sobra dispara o serviço de novo
+[[ ${nonce:-} =~ ^[0-9a-f]{1,32}$ ]] || nonce=0
+reply() {
+  local tmp
+  tmp=$(mktemp "$RES.XXXXXXXX") || return 1
+  printf '%s %s\n' "$nonce" "$*" > "$tmp" && mv -fT "$tmp" "$RES"
+}
+
+[[ ${port:-} =~ ^([0-9]+)-([0-9]+(\.[0-9]+)*)$ ]] || { reply refused porta invalida; exit 0; }
+bus=${BASH_REMATCH[1]}
+chain=${BASH_REMATCH[2]}
+if [[ $chain == *.* ]]; then
+  parent="$bus-${chain%.*}"
+  pdir="$SYS/bus/usb/devices/$parent:1.0/$parent-port${chain##*.}"
+else
+  pdir="$SYS/bus/usb/devices/$bus-0:1.0/usb$bus-port$chain"
+fi
+[[ -w $pdir/disable ]] || { reply error "porta sem controle ($pdir/disable)"; exit 0; }
+
+dev="$SYS/bus/usb/devices/$port"
+if [[ -d $dev ]]; then   # há algo na porta: só mexe se for RTL-SDR
+  id="$(cat "$dev/idVendor" 2>/dev/null):$(cat "$dev/idProduct" 2>/dev/null)"
+  [[ $id == 0bda:2838 || $id == 0bda:2832 ]] || { reply refused "dispositivo $id não é RTL-SDR"; exit 0; }
+fi
+
+echo 1 > "$pdir/disable" && sleep "$DELAY" && echo 0 > "$pdir/disable" \
+  && reply ok || reply error "escrita em disable falhou"

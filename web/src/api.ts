@@ -1,5 +1,6 @@
 // Autor: Matheus C. Pestana
 export type StationStatus = {
+  usb_recovery?: { state: 'ok' | 'recovering' | 'disconnected'; attempts: number; resets: number; since: number; detail: string }
   mode: string
   params: Record<string, unknown>
   listeners: number
