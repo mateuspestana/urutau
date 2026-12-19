@@ -342,3 +342,14 @@ def telemetry(hours: int = 24) -> list[dict[str, Any]]:
     by_hour = {r["hour"]: dict(r) for r in rows}
     return [by_hour.get(ts, dict(hour=ts, aircraft=None, km=None, rssi=None))
             for ts in range(start, start + hours * 3600, 3600)]
+
+
+def replay(since: float, until: float) -> dict[str, Any]:
+    """Uma janela limitada do registro, em ordem cronológica."""
+    with _lock:
+        rows = _db().execute(
+            """SELECT p.ts, p.lat, p.lon, p.alt, p.gs, p.track, p.km, p.rssi, s.hex, s.flight
+               FROM positions p JOIN sightings s ON s.id=p.sighting_id
+               WHERE p.ts >= ? AND p.ts < ? ORDER BY p.ts LIMIT 20001""", (since, until)
+        ).fetchall()
+    return {"points": [dict(r) for r in rows[:20000]], "truncated": len(rows) > 20000}

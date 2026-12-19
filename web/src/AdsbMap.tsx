@@ -10,6 +10,7 @@ import { t } from './i18n'
 
 type Props = {
   center: [number, number]
+  density?: TrackPoint[]
   aircraft: AircraftView[]
   markers: Marker[]
   rangeOutline?: RangePoint[]
@@ -103,6 +104,7 @@ function drawTrail(layer: L.LayerGroup, pts: TrailPt[], weight: number, colored:
 
 export function AdsbMap({
   center,
+  density,
   aircraft,
   markers,
   rangeOutline = [],
@@ -253,6 +255,27 @@ export function AdsbMap({
     mapRef.current?.fitBounds(b, { padding: [30, 30], maxZoom: 12 })
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- reenquadra só quando a trilha muda
   }, [ready, track])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map || !density || !visible) return
+    const bins = new Map<string, { lat: number; lon: number; n: number }>()
+    for (const p of density) {
+      const key = p.lat.toFixed(2) + '/' + p.lon.toFixed(2)
+      const cell = bins.get(key) ?? { lat: p.lat, lon: p.lon, n: 0 }
+      cell.n++
+      bins.set(key, cell)
+    }
+    const layer = L.layerGroup().addTo(map)
+    const peak = Math.max(...Array.from(bins.values(), c => c.n))
+    const renderer = L.canvas().addTo(map)
+    for (const c of bins.values()) {
+      const f = Math.sqrt(c.n / peak)
+      L.circleMarker([c.lat,c.lon], {renderer, radius: 4 + 10*f, stroke:false, fillOpacity:0.45,
+        fillColor: `hsl(${210-210*f} 80% 50%)`}).bindTooltip(String(c.n)).addTo(layer)
+    }
+    return () => { layer.remove(); renderer.remove() }
+  }, [density, ready, visible])
 
   // --- trilhas ao vivo
   useEffect(() => {

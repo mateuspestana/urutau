@@ -3,6 +3,11 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Mapa": "Map",
+  "Carregar período": "Load interval",
+  "Janela incompleta. Reduza o período.": "Incomplete window. Shorten the interval.",
+  "Densidade de posições": "Position density",
+  "Reprodução histórica": "Historical playback",
   "Filtrar eventos": "Filter events",
   "Eventos e alertas": "Events and alerts",
   "Mapa em tela cheia": "Full-screen map",

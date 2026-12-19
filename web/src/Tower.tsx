@@ -1,6 +1,7 @@
 // Autor: Matheus C. Pestana
 /** Consola estilo torre de controle: tráfego ADS-B + feed ACARS/VDL2, sem mapa. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AdsbMap } from './AdsbMap'
 import { api } from './api'
 import type { Aircraft, DatalinkMsg, StationStatus, TowerCycle } from './api'
 import { SQUAWK_EMERG, altFt, callsign, distKm, label } from './adsb'
@@ -42,6 +43,7 @@ function matchMsg(ac: Aircraft | null, m: DatalinkMsg): boolean {
 export function Tower({ aircraft, status, busy, visible, center, run, onExit }: Props) {
   const { canControl } = useAuth()
   const locked = busy || !canControl
+  const [map, setMap] = useState(false)
   const [msgs, setMsgs] = useState<DatalinkMsg[]>([])
   const [sel, setSel] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -173,6 +175,7 @@ export function Tower({ aircraft, status, busy, visible, center, run, onExit }: 
           {emerg.length ? <span className="tower-emerg">{t('emergência')}: {emerg.map((a) => a.squawk).join(' ')}</span> : null}
         </div>
         <div className="tower-actions">
+          <button aria-pressed={map} onClick={() => setMap(!map)}>{t('Mapa')}</button>
           {!uf && !dual ? (
             <button type="button" disabled={locked} onClick={() => run('adsb')}>
               ADS-B
@@ -254,6 +257,10 @@ export function Tower({ aircraft, status, busy, visible, center, run, onExit }: 
         ) : null}
       </div>
 
+      {map && visible && <div className="map-wrap" style={{height:'36vh'}}>
+        <AdsbMap center={center} aircraft={aircraft.filter(a => a.lat != null && a.lon != null)}
+          markers={[]} selectedHex={sel} onSelect={setSel} />
+      </div>}
       <div className="tower-grid">
         <section className="tower-panel tower-traffic">
           <div className="tower-panel-head">

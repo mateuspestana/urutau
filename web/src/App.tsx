@@ -48,6 +48,7 @@ const DataPanel = lazy(() => import('./DataPanel').then(m => ({ default: m.DataP
 const SpectrumChart = lazy(() => import('./SpectrumChart').then(m => ({ default: m.SpectrumChart })))
 const SpectrumWaterfall = lazy(() => import('./SpectrumWaterfall').then(m => ({ default: m.SpectrumWaterfall })))
 const AudioScope = lazy(() => import('./AudioScope').then(m => ({ default: m.AudioScope })))
+const Replay = lazy(() => import('./Replay').then(m => ({ default: m.Replay })))
 const Tower = lazy(() => import('./Tower').then(m => ({ default: m.Tower })))
 
 const PRESETS_FM = [90.3, 94.1, 98.1, 99.3, 101.3, 103.3, 105.1]
@@ -1161,6 +1162,7 @@ export default function App() {
 
       <div className="tab-body" hidden={tab !== 'registro'}>
         {visited.has('registro') && <Suspense fallback={<progress />}>
+        <Replay center={center} visible={foreground && tab === 'registro'} />
         <FlightLog
           visible={foreground && tab === 'registro'}
           onShowTrack={(t) => {

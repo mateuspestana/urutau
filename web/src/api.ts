@@ -234,6 +234,7 @@ export type Sighting = {
   active: boolean
 }
 
+export type ReplayPoint = TrackPoint & { hex: string; flight: string | null }
 export type TrackPoint = {
   ts: number
   lat: number
@@ -800,6 +801,8 @@ export const api = {
       body: JSON.stringify({ password }),
     }),
   authLogout: () => j<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  replay: (since: number, minutes: number) =>
+    j<{points: ReplayPoint[]; truncated: boolean}>(`/api/aircraft/replay?since=${since}&minutes=${minutes}`),
   telemetry: (hours = 24) => j<HourSample[]>(`/api/telemetry?hours=${hours}`),
   overview: () => j<{log: LogStats; recent: Sighting[]; events: StationEvent[]; dec: Record<ObsSource, ObsStats>; dl: DatalinkStats}>('/api/overview'),
   rangeTotals: () => j<Pick<RangeSummary, 'max_km' | 'sectors_hit'>>('/api/range/summary'),

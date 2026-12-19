@@ -968,3 +968,8 @@ async def ws_audio(ws: WebSocket) -> None:
     finally:
         sdr.state.audio_queues.discard(q)
         watcher.cancel()
+
+
+@app.get("/api/aircraft/replay")
+def replay(since: float = Query(ge=0, le=1e11), minutes: int = Query(30, ge=1, le=60)) -> dict[str, Any]:
+    return flightlog.replay(since, since + minutes * 60)

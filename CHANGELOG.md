@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.16.0] - 2026-12-19
+
+### Replay de aeronaves e mapa da Torre
+
+- Em Registro, reveja até 60 minutos ou 20 mil posições com controle de velocidade, densidade e perfil de altitude. Selecione aeronaves no mapa opcional da Torre.
+
 ## [0.15.0] - 2026-12-19
 
 ### Séries temporais e eventos
