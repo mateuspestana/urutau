@@ -2,6 +2,7 @@
 // Ícones de traço único (24×24, traço 1.75, pontas redondas) — desenho no estilo Lucide.
 
 const PATHS = {
+  expand: 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
   menu: 'M4 6h16M4 12h16M4 18h16',
   geral: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   adsb: 'M12 2q2 0 2 6l8 6v2l-8-3v5l2 2v2l-4-1-4 1v-2l2-2v-5l-8 3v-2l8-6q0-6 2-6z',

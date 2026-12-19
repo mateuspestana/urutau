@@ -140,6 +140,8 @@ export function AdsbMap({
   useEffect(() => {
     if (!divRef.current || mapRef.current) return
     const map = L.map(divRef.current, { zoomControl: true }).setView(center, 10)
+    const resize = new ResizeObserver(() => map.invalidateSize())
+    resize.observe(divRef.current)
     addBaseLayers(map)
     L.control.scale({ metric: true, imperial: false }).addTo(map)
     staticRef.current = L.layerGroup().addTo(map)
@@ -153,6 +155,7 @@ export function AdsbMap({
     setReady(true)
     const markersMap = acMarkers.current
     return () => {
+      resize.disconnect()
       map.remove()
       mapRef.current = null
       markersMap.clear()

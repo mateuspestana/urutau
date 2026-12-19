@@ -60,6 +60,7 @@ export function AdsbPanel({
   visible,
   onSummary,
 }: Props) {
+  const [expanded, setExpanded] = useState(false)
   const [mapLoaded, setMapLoaded] = useState(visible)
   if (visible && !mapLoaded) setMapLoaded(true)
   const [aircraft, setAircraft] = useState<Aircraft[]>([])
@@ -188,7 +189,7 @@ export function AdsbPanel({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedHex(null)
+      if (e.key === 'Escape') { setExpanded(false); setSelectedHex(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -361,7 +362,11 @@ export function AdsbPanel({
       </div>
 
       <div className="adsb-layout">
-        <div className="map-wrap">
+        <div className={expanded ? 'map-wrap expanded' : 'map-wrap'}>
+          <button className="expand-map" aria-label={t('Mapa em tela cheia')} aria-pressed={expanded}
+            onClick={() => setExpanded(!expanded)}>
+            <Icon name={expanded ? 'close' : 'expand'} size={20} />
+          </button>
           {mapLoaded && <Suspense fallback={null}><AdsbMap
             center={center}
             aircraft={view}

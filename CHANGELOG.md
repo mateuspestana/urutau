@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.14.0] - 2026-12-19
+
+### Navegação móvel
+
+- Barra inferior com busca, escala compacta inicial em celulares e modo de mapa em tela cheia com ajuste automático ao tamanho da janela.
+
 ## [0.13.0] - 2026-12-19
 
 ### Navegação e visão geral

@@ -604,6 +604,13 @@ export default function App() {
             <span className="nav-name">tar1090</span> <Icon name="external" size={14} />
           </a>
         </nav>
+      <nav className="mobile-nav" aria-label={t('Navegação')}>
+        {TABS.filter(item => ['geral','adsb','radio','agenda'].includes(item.id)).map(item =>
+          <button key={item.id} aria-current={tab === item.id ? 'page' : undefined} onClick={() => goto(item.id)}>
+            <Icon name={item.id as IconName} size={19} />{t(item.label)}
+          </button>)}
+        <button onClick={openFinder}><Icon name="menu" size={19} />{t('Mais')}</button>
+      </nav>
       <dialog className="finder" ref={finder} aria-label={t('Navegação')}>
         <form method="dialog">
           <div className="row">

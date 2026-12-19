@@ -3,6 +3,8 @@
 import type { Dict } from '../i18n'
 
 const d: Dict = {
+  "Mapa em tela cheia": "Mapa a pantalla completa",
+  "Mais": "Más",
   "Aeronaves com posição": "Aeronaves con posición",
   "Sem amostras": "Sin muestras",
   "Escala compacta": "Escala compacta",
