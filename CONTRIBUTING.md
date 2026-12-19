@@ -35,3 +35,13 @@ Os testes da API não dependem de receptor, Docker ou rede: cobrem os interpreta
 - **Tipos compartilhados.** Ao alterar uma resposta da API, atualize o tipo correspondente em `web/src/api.ts`.
 
 Ao contribuir, você concorda em licenciar sua contribuição sob a [GPL-3.0](LICENSE).
+
+## Versionamento
+
+Registre mudanças em `[Não lançado]`. Na raiz, execute `python3 scripts/version.py --set X.Y.Z`
+(Python 3.11+) para fechar as notas, atualizar a data e sincronizar API, painel, lockfile,
+PWA e citação. Confira com `python3 scripts/version.py --tag vX.Y.Z`. Use patch para
+correções, minor para funcionalidades e sufixos como `-beta.1` para testes.
+Após validar o commit, crie uma tag anotada. Enviar uma tag publica imagens e uma
+release. Envie somente a tag aprovada, nunca todas as tags locais. Tags antigas como
+v0.10.1 e v0.11.0 executariam o workflow antigo, que sobrescreve latest.

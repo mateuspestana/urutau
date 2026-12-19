@@ -16,7 +16,15 @@ env:
   OWNER: ${{ github.repository_owner }}
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/version.py --tag "$GITHUB_REF_NAME"
   build:
+    needs: [checks, version]
     strategy:
       fail-fast: false
       matrix:
@@ -68,6 +76,7 @@ jobs:
       matrix:
         image: [api, web]
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: digests-${{ matrix.image }}-*
@@ -86,7 +95,12 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          docker buildx imagetools create -t "$IMAGE:$version" -t "$IMAGE:latest" \
+          tags=(-t "$IMAGE:$version")
+          head=$(git -C "$GITHUB_WORKSPACE" ls-remote origin refs/heads/main | cut -f1)
+          if [[ "$version" != *-* && "$head" == "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" ]]; then
+            tags+=(-t "$IMAGE:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" \
             $(printf "$IMAGE@sha256:%s " *)
           docker buildx imagetools inspect "$IMAGE:$version"
 
@@ -108,4 +122,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --title "Urutau $TAG" --notes-file notes.md
+        run: |
+          args=()
+          if [[ "$TAG" == *-* ]]; then args+=(--prerelease --latest=false); fi
+          gh release create "$TAG" --verify-tag --title "Urutau $TAG" --notes-file notes.md "${args[@]}"
